@@ -1,6 +1,29 @@
 # Swallows DataLab | Roadmap Status (Evidence-based)
 
-**As of:** 2026-11-27. **Scope:** Current GitHub branch and independently checked staging services; not a production readiness certificate.
+**As of:** 2026-11-29 (latest overlay; earlier dated checkpoints preserved). **Scope:** Current GitHub branch and independently checked staging services; not a production readiness certificate.
+
+## Current SDL-000 Home v1.1 roadmap overlay (29 November 2026)
+
+**Owner-agreed product direction, not yet technical/production authorization.** This new dated overlay supersedes any older generic "freeze all feature expansion" **only for the specifically agreed Home v1.1 planning/discovery**; preserve old milestones as historical records and continue existing media, official stats and scientific release safeguards.
+
+| Priority / workstream | Scope / accountable lead | Current verification state | Next objective acceptance |
+|---|---|---|---|
+| **P1 · SDL-UX-003 Home v1.1** | [Design issue #26](https://github.com/Happydogg/swallows2026/issues/26): Coach next-three event dashboard, Action Center, compact roster, Quick Stats Input; Parent schedule-first layout | **Product direction agreed; UI implementation NOT verified** | Review mock/synthetic mobile 320/390px and desktop layouts, preservation of five tabs, existing Stats/Videos/authorization. |
+| **P1 · Calendar/attendance service feasibility** | [Backend security/discovery #27](https://github.com/Happydogg/swallows2026/issues/27), SDL-004B privacy/role review, SDL-GOV release governance | **Google read-only integration not tested; Chouseisan two dummy CSV changes locally tested (reported), live cookie-free retrieval/vendor permission/Worker unavailable** | Verify secure private Google Calendar auth and recurrence/cancellations; isolated read-only dummy Chouseisan live fetch, legal/terms, duplicate-name semantics, error/stale retention and no child-data leakage. |
+| **P1 · Team Settings connections** | SDL-UX-003 design + backend issue #27: one-time team Calendar, monthly Chouseisan links (historical months retained), read-only home/team presentation | **Agreed requirements, not implemented** | Verify exact Manager/Club Admin team-scope configuration, minimal provider tokens, no added global tabs; no schema/Worker without approval. |
+| **P2 · GameChanger discovery** | [Discovery issue #28](https://github.com/Happydogg/swallows2026/issues/28), official-performance authority workstream + stats engineering; SDL-006 downstream research only | **Priority agreed; no CSV format/API verified** | Representative authorized redacted season CSV; schema, player identity mapping by confirmed name/jersey, duplicate-import prevention, coach approval/reversion and tenant isolation. |
+| **Deferred · YouTube and Chouseisan roster matching** | Existing WhatsApp+YouTube practice stays; roster matching not required for attendance | **Explicitly deferred** | Revisit only with separate value evidence/owner scope decision. |
+| **Existing · SDL-UX-002 Videos & SDL-004 security** | Preserve frozen Videos v1.0, separately implemented staging UX-V01, all existing role/consent/media rules, SDL-005 analyzer | **Separate milestones; not subsumed by Home** | Continue actual signed-in role/device acceptance and outstanding privacy/security release checks; no incidental media/AI changes. |
+
+**Refresh/data accuracy target:** 06:00/14:00/22:00 HKT for provider sync **not authorized to activate** until permission/quotas/hosting verified; manager/coach manual refresh after authenticated scope validation. Preserve previous snapshot plus last successful time on failure. Chouseisan responses are **not** player headcounts; participant names remain original; blank is separate from Not Coming; multi-child response stays single respondent. Calendar rescheduling/attendance mismatch must be shown as unavailable/needs reconciliation, never inferred.
+
+**Current live source reference (verified 29 Nov):** GitHub `sdl-staging` HEAD `55278f2f5419d721a949ee90e0b3f932ad2c291e`; Cloudflare canonical staging deployment `d9a26738-5973-47fa-a385-e1097f5c5b74` `success` at same SHA. The handoff's 15 Nov archive is **stale for coding**. Before implementation, inspect active components and reconcile separate UX Live release and video work. No Home v1.1 live provider code/worker/DB release was performed by this coordination task.
+
+**Acceptance gates:** Three events; all practice/game/tournament types; expandable details; source accurate Coming/Not Coming/Not Sure and original labels; previous-month link retention; authorized team-specific Calendar connections and manual refresh; timestamp/stale behavior; explicit unknown/mismatch; responsive and accessible UI; no unauthorized data; signed-in role/tenant checks; staging validation then separate owner approval for any UX Live/production release. **No new Worker, R2/SQL/RLS/RPC, scheduled polling, persistent credentials, provider connection, feature-gate flip or branch merge approved in this handoff.**
+
+**Governance blocked:** Actual independent SDL Master Directory not found; no canonical task/decision IDs issued. Existing dated `SDL-D-20261128-01..03` collision remains unresolved. Issues #26–28 and `HOME11-A..G` are **temporary navigation labels** only. Repository docs are a draft SDL-000 coordination mirror and must be reconciled before final governance promotion.
+
+---
 
 ## Videos UX design closure and next UX priority (2026-11-28)
 
