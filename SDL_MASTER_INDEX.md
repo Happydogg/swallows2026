@@ -1,6 +1,35 @@
 # Swallows DataLab | Repository Master Index (Coordination Mirror)
 
-**Updated:** 2026-11-27. **Status:** Working GitHub coordination mirror. Reconcile against the independent SDL Master Directory before calling this authoritative.
+**Updated:** 2026-11-29 (latest coordination overlay; historical records preserved). **Status:** Working GitHub coordination mirror. Reconcile against the independent SDL Master Directory before calling this authoritative.
+
+## SDL-000 Home v1.1 product-direction and integration handoff (2026-11-29 HKT)
+
+**Source:** Owner-provided [SDL-UX-003 → SDL-000 Home v1.1 Design & Development Handoff, 29 Nov 2026]. This entry preserves the owner-reported handoff as a coordination record; it does **not** imply authenticated provider integration, deployed changes, independent consent audit, or production readiness.
+
+**Disposition:** **Product direction agreed; read-only technical discovery and UX design may proceed.** Home v1.1 feature code, Calendar/Chouseisan APIs, automated polling, new Workers, SQL, credentials, rollout and production approval remain **pending separate authorization and acceptance**. The previous broad "no feature expansion" instructions are historical; this handoff agrees the *specific proposed Home v1.1 product direction*, not an unconditional release waiver.
+
+**Priorities and responsibility:** SDL-UX-003 owns mobile-first Coach/Parent Home design, component requirements and progressive disclosure, tracked as [Home design issue #26](https://github.com/Happydogg/swallows2026/issues/26). Coach Home priority: (1) next three practice/game/tournament events with the nearest prominent, event/attendance details and sync state, (2) existing Action Center and pending reviews, (3) compact roster summary, (4) authorized Quick Stats Input. Parent Home immediately emphasizes next event/attendance; current performance, improvement and coaching goals remain staged follow-ons. Preserve five tabs, official performance authority and existing Videos/analysis flows. No new top-level integration tabs.
+
+**External service architecture, agreed direction (not verified integration):**
+
+| Service | Owner-agreed use | Evidence / next gate |
+|---|---|---|
+| Google Calendar | Existing team Google account, dedicated private Swallows Team Schedule calendar, one per team; Team Manager/Club Admin config, provider-edited authoritative schedule, SDL **read-only** list of next three Home events/full Team schedule | **Agreed design; API auth/least-privilege tokens, private-calendar access, multi-team scoping, recurring/cancelled events and scheduled refresh NOT VERIFIED.** Backend feasibility issue [#27](https://github.com/Happydogg/swallows2026/issues/27). |
+| Chouseisan (調整さん) | Manager enters monthly board link, preview/confirm, maintain old+future month configurations; summarize **Coming / Not Coming / Not Sure** with blank distinct, original participant labels and expandable full monthly table | Two owner-supplied dummy CSVs **locally tested by SDL-UX-003 report**, change observed 1/1 to 2/0 Coming/Not Coming. **Live anonymous/cookie-free server retrieval, endpoint stability, vendor authorization/scheduled use and Cloudflare egress NOT VERIFIED.** Existing parser rejects duplicate participant labels and only handles observed format. [#27](https://github.com/Happydogg/swallows2026/issues/27). |
+| GameChanger | High-priority **P2 discovery** for season CSV, coach-confirmed name/jersey mappings, idempotent official-stat import, later game-level exports/provider-authorized automation | No sample CSV schema or authorized API verified. Independent official-performance/analytics discovery issue [#28](https://github.com/Happydogg/swallows2026/issues/28), exact SDL milestone to reconcile with Master Directory. |
+| YouTube | Existing WhatsApp distribution retained; possible low-priority optional Clubhouse link | Automated YouTube Home feed **deferred**, no current implementation authorization. |
+
+**Chouseisan simplification is explicit:** no athlete roster matching, AI participant identification, forced nickname cleanup, per-player attendance history, or interpreting responses as headcounts. A response mentioning multiple children remains **one respondent entry**. Leave mismatched or rescheduled Calendar/Chouseisan events unavailable or flagged for human reconciliation; never guess. Google Calendar controls event scheduling, Chouseisan controls responses. The local prototype is **not** a live deployed attendance system.
+
+**Refresh target:** 06:00, 14:00 and 22:00 **Asia/Hong_Kong** daily for both sources, plus permitted manual refresh (coaches/managers where authorized). These times are an agreed/proposed target; scheduled Cloudflare triggers, vendor rate/terms, caching, retry and cost require independent verification. On failure, retain the last successful snapshot and display age/staleness. Do not enable polling until allowed.
+
+**Security architecture:** Child/participant names in attendance are personal data even without a roster join. Restrict server-side by verified team/club membership, minimize exposed details, protect provider links/tokens, use no password sharing, validate vendor permissions. Evaluate an **isolated attendance Worker** only after read-only feasibility, separate from privileged private video Workers and existing media gates. Parental consent is owner-reported, **not independently audited**.
+
+**Verified contemporary source boundary:** GitHub `sdl-staging` is `55278f2f5419d721a949ee90e0b3f932ad2c291e` (29 Nov readback), and Cloudflare Pages `sdl-staging` canonical is successful deployment `d9a26738-5973-47fa-a385-e1097f5c5b74` at that commit. The 15 Nov source archive in the handoff is **not the latest baseline**. Before frontend work inspect active `components/CoachHome.js`, `components/ParentHome.js`, `components/ActionCenter.js`, `index.html`, `js/app.js` and Team Settings; reconcile separately deployed UX Live and the Videos workstream. The new Home v1.1 integration itself is **not source-implemented, tested against live providers, staging-verified or deployed**.
+
+**Governance status:** This is a **working repository mirror**, not the independent SDL Master Directory. No final new SDL task/decision ID is allocated because that directory is inaccessible and pre-existing `SDL-D-20261128-01..03` collisions remain open. Tracking issues #26–28 are identifiers for coordination **only**, pending SDL-000/SDL-GOV confirmation of canonical milestone ownership. No migration, merge, Pages/Worker change or production acceptance in this documentation update.
+
+---
 
 ## SDL-000 Videos UX v1.0 design closure (2026-11-28 HKT)
 
