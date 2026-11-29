@@ -1,6 +1,24 @@
 # Swallows DataLab | Decision Register (Working Mirror)
 
-**Updated:** 2026-11-27. Reconcile with original decisions and external SDL Master Directory; this is not a replacement for historical evidence.
+**Updated:** 2026-11-29 (working mirror; unresolved canonical IDs). Reconcile with original decisions and external SDL Master Directory; this is not a replacement for historical evidence.
+
+## Home v1.1 owner direction: pending canonical decision IDs (29 November 2026)
+
+**Status:** Owner-agreed product direction, **not technical implementation/deployment approval**. Record the decisions with **temporary local markers** here to avoid assigning an unverified `SDL-D-*` identifier while the dated ID collisions and independent Master Directory reconciliation remain open. Original numbered decisions below stay unchanged.
+
+| Provisional marker (NOT canonical ID) | Owner-agreed decision / reason | Classification | Dependency and control |
+|---|---|---|---|
+| `HOME11-A` | Coach Home shows next **three** events (nearest prominent), then Action Center/reviews, compact roster, authorized Quick Stats Input; parent-first mobile schedule with later validated development summaries. Avoid duplicate tabs/screens. | **Approved product UX direction; implementation pending** | [SDL-UX-003 design #26](https://github.com/Happydogg/swallows2026/issues/26), existing five-tab scope and performance rights. |
+| `HOME11-B` | Use dedicated nonpublic Google team calendar within the existing Google account; staff edit **in Google**, SDL reads authorized schedules, no extra Gmail account/password sharing. | **Agreed provider direction; OAuth/token/sync unverified** | [Integration feasibility #27](https://github.com/Happydogg/swallows2026/issues/27). Calendar events remain schedule authority. |
+| `HOME11-C` | Chouseisan stays the attendance input; Team Manager links monthly attendance board, preserves historical configurations and source labels; summarize Coming/Not Coming/Not Sure with blank separate; no native attendance subsystem. | **Agreed simplified integration; local CSV parser reported tested, live retrieval unverified** | [#27](https://github.com/Happydogg/swallows2026/issues/27); duplicate names and source format shortcomings unresolved, vendor permission/egress required. |
+| `HOME11-D` | **No roster matching** for Chouseisan v1.1: no AI, no participant normalization, no per-player attendance history, no multi-child-to-individual conversion, no claimed headcounts; unknown Calendar/attendance link not inferred. | **Explicit owner direction** | Preserve privacy and accurate source semantics; team-only authorized access to names. |
+| `HOME11-E` | Target 06:00/14:00/22:00 HKT sync + authorized manual refresh, stale/last-good display. | **Agreed refresh objective; scheduling, vendor permission, caching and deployment unverified** | No polling/new Worker until [#27](https://github.com/Happydogg/swallows2026/issues/27) feasibility and separate owner approval. |
+| `HOME11-F` | Prioritize GameChanger as separate season CSV discovery with coach-confirmed official-stat mappings, source provenance, later game-level and authorized automation only. | **P2 discovery approved; no import/API/official mutation** | [GameChanger discovery #28](https://github.com/Happydogg/swallows2026/issues/28); official-performance workstream and SDL-006 QA. |
+| `HOME11-G` | Defer YouTube automation and Chouseisan roster matching. | **Deferred; not scope for Home v1.1** | Existing WhatsApp/YouTube distribution continues; future Clubhouse link optional. |
+
+**Evidence classification:** Owner-reported Chouseisan parser tests on two dummy CSVs: initial Coming 1/Not Coming 1, updated Coming 2/Not Coming 0; quote/invalid/mock-fetch/error checks reportedly passed 29 Nov. Live cookie-free retrieval/third-party usage permission/isolated Worker operation **not verified**. Owner-reported existing parental consent is **not independent security/privacy acceptance**. Original conflict `SDL-D-20261128-01..03` remains **OPEN**, and the independent Master Directory is not accessible. No legacy IDs were overwritten.
+
+---
 
 | ID | Decision and rationale | State | Evidence / consequence |
 |---|---|---|---|
