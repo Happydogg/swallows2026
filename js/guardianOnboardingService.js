@@ -76,3 +76,36 @@ export function createPilotAuthMethods({client,redirectTo,approvedRedirects}) {
   verifyLinkedUser:expectedId=>{id(expectedId);return verified(expectedId);}
  };
 }
+
+// AUTH-02 candidate adapter. Existing issue/list/rotate/revoke/report methods
+// remain compatible. Only mount this version with the coordinated v2 release.
+// No legacy redemption fallback; no automatic persistence of bearer secrets.
+export function createGuardianRegistrationService({client,captureSession,isCurrentSession}) {
+ if(!client?.rpc||typeof captureSession!=='function'||typeof isCurrentSession!=='function')throw new Error('Session adapter required.');
+ async function rpc(name,args,signal,requireSession=true) {
+  const identity=captureSession();
+  if((requireSession&&!identity)||!isCurrentSession(identity)||signal?.aborted)throw new DOMException('Session changed','AbortError');
+  let request=client.rpc(name,args);
+  if(signal&&typeof request.abortSignal==='function')request=request.abortSignal(signal);
+  const {data,error}=await request;
+  if(signal?.aborted||!isCurrentSession(identity))throw new DOMException('Session changed','AbortError');
+  if(error)throw errorFor(error);
+  return data;
+ }
+ const noticeArgs=(notice,accepted)=>{
+  if(accepted!==true||!tokenPattern.test(notice?.digest??''))throw new Error('Accept the current legal documents.');
+  return {p_version:text(notice.version,100),p_digest:notice.digest,p_accept:true};
+ };
+ return {
+  legalNotice:signal=>rpc('sdl_auth_legal_notice',{},signal,false),
+  acceptRegistration:(invitation,notice,accepted,signal)=>rpc('sdl_auth_registration_accept',{p_token:token(invitation),...noticeArgs(notice,accepted)},signal,false),
+  preview:(invitation,acceptance,signal)=>rpc('sdl_auth_onboarding_preview_v2',{p_token:token(invitation),p_acceptance:token(acceptance)},signal),
+  confirm:(invitation,acceptance,preview,players,form,signal)=>{
+   if(form.guardian!==true||typeof form.video!=='boolean')throw new Error('Confirm guardian authority and an explicit sharing choice.');
+   if(!['en','zh-Hant','zh-Hans','ja'].includes(form.language))throw new Error('Choose a supported language.');
+   return rpc('sdl_auth_onboarding_confirm_v2',{p_token:token(invitation),p_acceptance:token(acceptance),p_preview:id(preview.preview_id),p_players:ids(players),p_guardian:true,p_name:text(form.name,120),p_language:form.language,p_mobile:mobile(form.mobile),p_video:form.video},signal);
+  },
+  accountLegalStatus:signal=>rpc('sdl_auth_account_legal_status',{},signal),
+  acceptAccountLegal:(notice,accepted,signal)=>rpc('sdl_auth_account_legal_accept',noticeArgs(notice,accepted),signal)
+ };
+}
