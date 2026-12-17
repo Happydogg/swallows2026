@@ -24,7 +24,8 @@ CREATE TABLE sdl_rbac_v5.onboarding_groups (
  revision integer NOT NULL DEFAULT 1,
  revoked_at timestamptz, redeemed_at timestamptz, redeemed_by uuid REFERENCES auth.users(id),
  disputed_at timestamptz, dispute_note text,
- preview_id uuid, preview_user uuid, preview_session uuid, preview_until timestamptz
+ preview_id uuid, preview_user uuid, preview_session uuid, preview_until timestamptz,
+ last_rotated_at timestamptz
 );
 CREATE INDEX onboarding_groups_team_created ON sdl_rbac_v5.onboarding_groups(team_id,created_at DESC,id);
 CREATE INDEX onboarding_groups_email_pending ON sdl_rbac_v5.onboarding_groups(target_email,expires_at) WHERE redeemed_at IS NULL AND revoked_at IS NULL AND disputed_at IS NULL;
@@ -155,7 +156,7 @@ BEGIN
  RETURN jsonb_build_object('id',g.id,'token',tok,'expires_at',g.expires_at,'revision',g.revision);
 END $$;
 
-CREATE FUNCTION public.sdl_auth_onboarding_list(p_team uuid,p_limit integer DEFAULT 50,p_before timestamptz DEFAULT NULL)
+CREATE FUNCTION public.sdl_auth_onboarding_list(p_team uuid,p_limit integer DEFAULT 50,p_after uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
  IF NOT sdl_rbac_v5.onboarding_staff(p_team) THEN RAISE EXCEPTION 'Team access denied' USING ERRCODE='42501'; END IF;
@@ -165,9 +166,10 @@ BEGIN
  'players',(SELECT jsonb_agg(jsonb_build_object('id',i.player_id,'name',p.preferred_name,'jersey',p.jersey,'association_status',CASE WHEN g.redeemed_by IS NOT NULL THEN ag.status ELSE NULL END) ORDER BY p.id)
  FROM sdl_rbac_v5.onboarding_members m JOIN public.sdl_guardian_invitations i ON i.id=m.invitation_id JOIN public.players p ON p.id=i.player_id
  LEFT JOIN public.athlete_guardians ag ON ag.athlete_id=i.athlete_id AND ag.user_id=g.redeemed_by WHERE m.group_id=g.id AND p.organization_id=g.organization_id
- AND EXISTS(SELECT 1 FROM public.player_team_memberships pm WHERE pm.player_id=p.id AND pm.team_id=g.team_id AND pm.organization_id=g.organization_id AND pm.status='active' AND pm.end_date IS NULL AND pm.start_date<=CURRENT_DATE))) ORDER BY g.created_at DESC,g.id)
- FROM (SELECT * FROM sdl_rbac_v5.onboarding_groups WHERE team_id=p_team AND (p_before IS NULL OR created_at<p_before) ORDER BY created_at DESC,id LIMIT p_limit) g
- WHERE NOT EXISTS(SELECT 1 FROM sdl_rbac_v5.onboarding_members m JOIN public.sdl_guardian_invitations i ON i.id=m.invitation_id WHERE m.group_id=g.id AND NOT public.sdl_004_pilot_can_invite(i.player_id))),'[]'::jsonb);
+ AND EXISTS(SELECT 1 FROM public.player_team_memberships pm WHERE pm.player_id=p.id AND pm.team_id=g.team_id AND pm.organization_id=g.organization_id AND pm.status='active' AND pm.end_date IS NULL AND pm.start_date<=CURRENT_DATE))) ORDER BY g.id)
+ FROM (SELECT * FROM sdl_rbac_v5.onboarding_groups candidate WHERE candidate.team_id=p_team AND (p_after IS NULL OR candidate.id>p_after)
+ AND NOT EXISTS(SELECT 1 FROM sdl_rbac_v5.onboarding_members m JOIN public.sdl_guardian_invitations i ON i.id=m.invitation_id WHERE m.group_id=candidate.id AND (NOT public.sdl_004_pilot_can_invite(i.player_id) OR NOT EXISTS(SELECT 1 FROM public.player_team_memberships pm WHERE pm.player_id=i.player_id AND pm.team_id=p_team AND pm.organization_id=candidate.organization_id AND pm.status='active' AND pm.start_date<=CURRENT_DATE AND pm.end_date IS NULL)))
+ ORDER BY candidate.id LIMIT p_limit) g),'[]'::jsonb);
 END $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_rotate(p_id uuid,p_revision integer)
@@ -179,9 +181,10 @@ BEGIN
  IF p_revision IS DISTINCT FROM g.revision OR NOT sdl_rbac_v5.onboarding_group_valid(g.id) THEN RAISE EXCEPTION 'Refresh or issue a replacement invitation' USING ERRCODE='PT409'; END IF;
  -- Expired/disputed invitations require explicit replacement. Avoid unbounded resends.
  IF g.preview_until IS NOT NULL AND g.preview_until>now() THEN RAISE EXCEPTION 'Recipient is confirming invitation' USING ERRCODE='PT409'; END IF;
+ IF g.last_rotated_at IS NOT NULL AND g.last_rotated_at>now()-interval '1 minute' THEN RAISE EXCEPTION 'Wait before requesting another link' USING ERRCODE='PT429'; END IF;
  IF g.revision>=5 THEN RAISE EXCEPTION 'Invitation resend limit' USING ERRCODE='PT429'; END IF;
  tok:=encode(extensions.gen_random_bytes(32),'hex');
- UPDATE sdl_rbac_v5.onboarding_groups SET token_hash=encode(extensions.digest(convert_to(tok,'UTF8'),'sha256'),'hex'),revision=revision+1,
+ UPDATE sdl_rbac_v5.onboarding_groups SET token_hash=encode(extensions.digest(convert_to(tok,'UTF8'),'sha256'),'hex'),revision=revision+1,last_rotated_at=now(),
  preview_id=NULL,preview_user=NULL,preview_session=NULL,preview_until=NULL WHERE id=g.id RETURNING * INTO g;
  PERFORM public.sdl_004_pilot_audit(NULL,g.organization_id,'onboarding_rotated',g.id,jsonb_build_object('revision',g.revision));
  RETURN jsonb_build_object('id',g.id,'token',tok,'expires_at',g.expires_at,'revision',g.revision);
@@ -227,6 +230,7 @@ BEGIN
  IF p_name IS NULL OR length(btrim(p_name)) NOT BETWEEN 1 AND 120 OR p_language IS NULL OR p_language NOT IN ('en','zh-Hant','zh-Hans','ja')
  OR (p_mobile IS NOT NULL AND p_mobile!~'^\+[1-9][0-9]{7,14}$') THEN RAISE EXCEPTION 'Invalid account details' USING ERRCODE='22023'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended(uid::text,0));
+ -- Existing guardian contacts and consent remain untouched; profile data is separate.
  IF EXISTS(SELECT 1 FROM public.team_memberships WHERE team_id=g.team_id AND user_id=uid AND role='parent' AND status<>'active') THEN RAISE EXCEPTION 'Existing team relationship requires review' USING ERRCODE='42501'; END IF;
  FOR child IN SELECT i.* FROM sdl_rbac_v5.onboarding_members m JOIN public.sdl_guardian_invitations i ON i.id=m.invitation_id WHERE m.group_id=g.id ORDER BY i.athlete_id LOOP
   PERFORM 1 FROM public.athlete_guardians WHERE athlete_id=child.athlete_id AND user_id=uid FOR UPDATE;
@@ -265,7 +269,49 @@ END $$;
 -- Never expose private helpers. Old issue/redeem RPCs remain available to the
 -- function owner only; old browser/Worker routes must fail closed at cutover.
 REVOKE ALL ON FUNCTION sdl_rbac_v5.onboarding_staff(uuid),sdl_rbac_v5.onboarding_group_valid(uuid),sdl_rbac_v5.onboarding_recipient(text) FROM PUBLIC,anon,authenticated,service_role,supabase_auth_admin;
-REVOKE ALL ON FUNCTION public.sdl_004_pilot_issue_invitation(uuid,text,text),public.sdl_004_pilot_redeem_invitation(text) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.sdl_auth_onboarding_issue(uuid,uuid[],text,text,text,text),public.sdl_auth_onboarding_list(uuid,integer,timestamptz),public.sdl_auth_onboarding_rotate(uuid,integer),public.sdl_auth_onboarding_revoke(uuid,integer),public.sdl_auth_onboarding_preview(text),public.sdl_auth_onboarding_confirm(text,uuid,uuid[],text,text,boolean,boolean,text,text,text),public.sdl_auth_onboarding_report(text,uuid,text) FROM PUBLIC,anon,authenticated,service_role,supabase_auth_admin;
-GRANT EXECUTE ON FUNCTION public.sdl_auth_onboarding_issue(uuid,uuid[],text,text,text,text),public.sdl_auth_onboarding_list(uuid,integer,timestamptz),public.sdl_auth_onboarding_rotate(uuid,integer),public.sdl_auth_onboarding_revoke(uuid,integer),public.sdl_auth_onboarding_preview(text),public.sdl_auth_onboarding_confirm(text,uuid,uuid[],text,text,boolean,boolean,text,text,text),public.sdl_auth_onboarding_report(text,uuid,text) TO authenticated;
+REVOKE ALL ON FUNCTION public.sdl_004_pilot_issue_invitation(uuid,text,text),public.sdl_004_pilot_redeem_invitation(text),public.sdl_004_pilot_invitations(uuid),public.sdl_004_pilot_revoke_invitation(uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.sdl_auth_onboarding_issue(uuid,uuid[],text,text,text,text),public.sdl_auth_onboarding_list(uuid,integer,uuid),public.sdl_auth_onboarding_rotate(uuid,integer),public.sdl_auth_onboarding_revoke(uuid,integer),public.sdl_auth_onboarding_preview(text),public.sdl_auth_onboarding_confirm(text,uuid,uuid[],text,text,boolean,boolean,text,text,text),public.sdl_auth_onboarding_report(text,uuid,text) FROM PUBLIC,anon,authenticated,service_role,supabase_auth_admin;
+GRANT EXECUTE ON FUNCTION public.sdl_auth_onboarding_issue(uuid,uuid[],text,text,text,text),public.sdl_auth_onboarding_list(uuid,integer,uuid),public.sdl_auth_onboarding_rotate(uuid,integer),public.sdl_auth_onboarding_revoke(uuid,integer),public.sdl_auth_onboarding_preview(text),public.sdl_auth_onboarding_confirm(text,uuid,uuid[],text,text,boolean,boolean,text,text,text),public.sdl_auth_onboarding_report(text,uuid,text) TO authenticated;
+-- Existing current-team roster remains the eligibility authority.
+CREATE FUNCTION sdl_rbac_v5.onboarding_staff_player(p_team uuid,p_player uuid) RETURNS boolean
+LANGUAGE sql STABLE SET search_path='' AS $
+ SELECT sdl_rbac_v5.onboarding_staff(p_team) AND public.sdl_004_pilot_can_invite(p_player) AND EXISTS(
+ SELECT 1 FROM public.player_team_memberships pm JOIN public.teams t ON t.id=pm.team_id AND t.organization_id=pm.organization_id
+ JOIN public.players p ON p.id=pm.player_id AND p.organization_id=t.organization_id
+ WHERE pm.team_id=p_team AND pm.player_id=p_player AND pm.status='active' AND pm.end_date IS NULL AND pm.start_date<=CURRENT_DATE);
+$;
+CREATE TABLE sdl_rbac_v5.onboarding_review_requests(
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ team_id uuid NOT NULL REFERENCES public.teams(id),player_id uuid NOT NULL REFERENCES public.players(id),
+ guardian_id uuid NOT NULL REFERENCES auth.users(id),requested_by uuid NOT NULL REFERENCES auth.users(id),
+ reason text NOT NULL CHECK(length(btrim(reason)) BETWEEN 1 AND 500),
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE sdl_rbac_v5.onboarding_review_requests ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE sdl_rbac_v5.onboarding_review_requests FROM PUBLIC,anon,authenticated,service_role,supabase_auth_admin;
+CREATE FUNCTION public.sdl_auth_guardian_status(p_team uuid,p_player uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+DECLARE result jsonb; org uuid;
+BEGIN
+ IF NOT sdl_rbac_v5.onboarding_staff_player(p_team,p_player) THEN RAISE EXCEPTION 'Player scope denied' USING ERRCODE='42501'; END IF;
+ SELECT organization_id INTO org FROM public.teams WHERE id=p_team;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('guardian_id',ag.user_id,'name',coalesce(pr.display_name,'Guardian'),'relationship',ag.relationship,'status',ag.status,'team_restricted',NOT sdl_rbac_v5.guardian_team_allowed(ag.user_id,org,p_team)) ORDER BY ag.user_id),'[]') INTO result
+ FROM public.players p JOIN public.athlete_guardians ag ON ag.athlete_id=p.athlete_id JOIN public.profiles pr ON pr.id=ag.user_id WHERE p.id=p_player;
+ PERFORM public.sdl_004_pilot_audit(p_player,org,'onboarding_guardian_status_read',NULL,jsonb_build_object('count',jsonb_array_length(result)));
+ RETURN result;
+END $;
+CREATE FUNCTION public.sdl_auth_request_guardian_review(p_team uuid,p_player uuid,p_guardian uuid,p_reason text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+DECLARE rid uuid; org uuid;
+BEGIN
+ IF NOT sdl_rbac_v5.onboarding_staff_player(p_team,p_player) OR NOT EXISTS(SELECT 1 FROM public.players p JOIN public.athlete_guardians ag ON ag.athlete_id=p.athlete_id WHERE p.id=p_player AND ag.user_id=p_guardian) THEN RAISE EXCEPTION 'Association access denied' USING ERRCODE='42501'; END IF;
+ IF p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 1 AND 500 THEN RAISE EXCEPTION 'Review reason required' USING ERRCODE='22023'; END IF;
+ SELECT organization_id INTO org FROM public.teams WHERE id=p_team;
+ INSERT INTO sdl_rbac_v5.onboarding_review_requests(team_id,player_id,guardian_id,requested_by,reason) VALUES(p_team,p_player,p_guardian,auth.uid(),btrim(p_reason)) RETURNING id INTO rid;
+ PERFORM public.sdl_004_pilot_audit(p_player,org,'onboarding_association_review_requested',rid,'{}');
+ RETURN jsonb_build_object('id',rid,'status','needs_review');
+END $;
+REVOKE ALL ON FUNCTION sdl_rbac_v5.onboarding_staff_player(uuid,uuid),public.sdl_auth_guardian_status(uuid,uuid),public.sdl_auth_request_guardian_review(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role,supabase_auth_admin;
+GRANT EXECUTE ON FUNCTION public.sdl_auth_guardian_status(uuid,uuid),public.sdl_auth_request_guardian_review(uuid,uuid,uuid,text) TO authenticated;
+
 COMMIT;
