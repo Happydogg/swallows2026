@@ -1,7 +1,7 @@
 // Focused candidate tests; no network, no real identities.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGuardianOnboardingService,createPilotAuthMethods} from '../js/guardianOnboardingService.js';
+import {createGuardianOnboardingService,createGuardianRegistrationService,createPilotAuthMethods} from '../js/guardianOnboardingService.js';
 import {createInviteEmailHandler} from '../backend/proposals/sdl004-auth-01/invitation-email.mjs';
 const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222',C='33333333-3333-4333-8333-333333333333',T='a'.repeat(64);
 const form={email:' TEST@example.test ',name:'QA Parent',relationship:'parent',mobile:'+85212345678'};
@@ -44,4 +44,26 @@ test('failed authorization never sends mail; failed delivery preserves copyable 
  assert.equal((await handler(request({action:'issue'},'','https://evil.test'))).status,403);assert.equal(calls,1);
  handler=createInviteEmailHandler({...emailConfig,fetchImpl:async url=>String(url).includes('/rpc/')?Response.json({id:A,token:T,email:'test@example.test',revision:1,expires_at:'2026-01-01'}):new Response(null,{status:429})});
  const r=await handler(request({action:'issue'}));const b=await r.json();assert.equal(b.delivery_status,'failed');assert.equal(b.token,T);
+});
+
+test('v2 public acceptance and verified confirmation require explicit decisions and no legacy fallback',async()=>{
+ const calls=[];let identity=null;const client={rpc:(name,args)=>{calls.push({name,args});return Promise.resolve({data:{ok:true},error:null});}};
+ const service=createGuardianRegistrationService({client,captureSession:()=>identity,isCurrentSession:x=>x===identity});
+ const notice={version:'qa-only',digest:T},receipt='b'.repeat(64),preview={preview_id:A};
+ await service.legalNotice();
+ assert.throws(()=>service.acceptRegistration(T,notice,false));
+ await service.acceptRegistration(T,notice,true);
+ await assert.rejects(service.preview(T,receipt),e=>e.name==='AbortError');
+ identity=1;await service.preview(T,receipt);
+ assert.throws(()=>service.confirm(T,receipt,preview,[B],{guardian:true,name:'QA',language:'en'}));
+ await service.confirm(T,receipt,preview,[B],{guardian:true,video:false,name:'QA',language:'en'});
+ await service.confirm(T,receipt,preview,[B],{guardian:true,video:true,name:'QA',language:'en'});
+ assert.deepEqual(calls.map(x=>x.name),['sdl_auth_legal_notice','sdl_auth_registration_accept','sdl_auth_onboarding_preview_v2','sdl_auth_onboarding_confirm_v2','sdl_auth_onboarding_confirm_v2']);
+ assert.equal(calls[3].args.p_video,false);assert.equal(calls[4].args.p_video,true);
+ assert.equal(calls[4].args.p_acceptance,receipt);
+});
+test('v2 discards a response after identity changes',async()=>{
+ let identity=1;const client={rpc:()=>Promise.resolve({data:{players:[B]},error:null})};
+ const service=createGuardianRegistrationService({client,captureSession:()=>identity,isCurrentSession:x=>x===identity});
+ const p=service.preview(T,'b'.repeat(64));identity=2;await assert.rejects(p,e=>e.name==='AbortError');
 });
