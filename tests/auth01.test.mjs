@@ -8,6 +8,6 @@ test('AUTH-01 live views fail closed and retain authorization scope',()=>{
  assert.match(h,/guardian-invitation-center v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace && !authError && !managedRosterController.denied.value"/);
  assert.match(h,/account-family-panel v-if="activeTab === 'me' && !authError && accountContext"/);
  assert.match(p,/<fieldset disabled/);assert.match(p,/controller.openRegistration\(\)/);assert.match(p,/Not available. This does not mean there are no linked guardians/);assert.doesNotMatch(p,/fetch\(|localStorage|sessionStorage|\.from\(/);
- assert.match(a,/No child has been linked by this screen/);assert.match(a,/v-if="enabled"/);
+ assert.match(read('components/ParentOnboardingWizard.js'),/No child has been linked by this screen/);assert.match(a,/<parent-onboarding-wizard :account-email="accountEmail"><\/parent-onboarding-wizard>/);assert.match(a,/v-if="enabled"/);
  const app=read('js/app.js');assert.match(app,/replaceState\(null,''/);assert.match(app,/invitationEntryStatus.value='invalid'/);
 });
