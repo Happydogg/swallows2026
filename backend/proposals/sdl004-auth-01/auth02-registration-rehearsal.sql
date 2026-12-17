@@ -51,6 +51,7 @@ BEGIN
  fail:=false; BEGIN PERFORM public.sdl_auth_onboarding_preview_v2(tok,a2); EXCEPTION WHEN SQLSTATE 'PT409' THEN fail:=true; END; IF NOT fail THEN RAISE EXCEPTION 'Cross-invite receipt accepted'; END IF;
  fail:=false; BEGIN PERFORM public.sdl_auth_onboarding_preview_v2(tok2,a2); EXCEPTION WHEN insufficient_privilege THEN fail:=true; END; IF NOT fail THEN RAISE EXCEPTION 'Wrong recipient accepted'; END IF;
  prev:=public.sdl_auth_onboarding_preview_v2(tok,a);
+ IF prev->'club'->>'id' IS DISTINCT FROM org::text OR prev->'club'->>'name' IS NULL THEN RAISE EXCEPTION 'Verified consent scope missing'; END IF;
  IF public.sdl_004_session_active() THEN RAISE EXCEPTION 'Profile activated early'; END IF;
  fail:=false; BEGIN PERFORM public.sdl_auth_onboarding_confirm_v2(tok,a,(prev->>'preview_id')::uuid,ARRAY[p1,p2],true,'QA','en',NULL,NULL); EXCEPTION WHEN invalid_parameter_value THEN fail:=true; END; IF NOT fail THEN RAISE EXCEPTION 'Missing explicit choice accepted'; END IF;
  fail:=false; BEGIN PERFORM public.sdl_auth_onboarding_confirm_v2(tok,a,(prev->>'preview_id')::uuid,ARRAY[p1],true,'QA','en',NULL,true); EXCEPTION WHEN invalid_parameter_value THEN fail:=true; END; IF NOT fail THEN RAISE EXCEPTION 'Partial child confirmation accepted'; END IF;
