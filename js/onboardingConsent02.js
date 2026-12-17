@@ -17,5 +17,5 @@ export function readReceipt(value,now=Date.now()){
 }
 export function readVideoResults(result,ids,requested){
  if(result?.linked!==true||!Array.isArray(result.player_ids)||result.player_ids.length!==ids.length||new Set(result.player_ids).size!==ids.length||!ids.every(id=>result.player_ids.includes(id))||!Array.isArray(result.video_results)||result.video_results.length!==ids.length||new Set(result.video_results.map(v=>v.player_id)).size!==ids.length||result.video_results.some(v=>!ids.includes(v.player_id)||!(requested?['authorized','already_authorized','review_in_settings']:['not_requested']).includes(v.status)))throw Error('Unexpected activation receipt');
- return {requested,active:result.video_results.filter(v=>['authorized','already_authorized'].includes(v.status)).length,review:result.video_results.filter(v=>v.status==='review_in_settings').length,total:ids.length};
+ return {requested,reportedConsent:result.video_results.filter(v=>['authorized','already_authorized'].includes(v.status)).length,effectiveViewingVerified:false,review:result.video_results.filter(v=>v.status==='review_in_settings').length,total:ids.length};
 }

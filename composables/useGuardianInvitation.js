@@ -1,3 +1,4 @@
+import {CLUBHOUSE_VIEW_BACKEND_ACCEPTED} from '../js/clubhouseMvpPolicy.js';
 import {CONSENT02_RELEASE_ACCEPTED,readNotice,readVideoResults} from '../js/onboardingConsent02.js';
 // AUTH-01 recipient controller. Raw token lives in closure only. No local/session storage.
 const tokenPattern=/^[a-f0-9]{64}$/;
@@ -27,7 +28,7 @@ export function useGuardianInvitation({auth,service,registration,onLinked=async(
  }
  async function load(){if(busy.value||!valid()||finished.value)return;clearPreview();const ctx=registration.context();if(!releaseAccepted||ctx?.token!==token||!ctx.receipt){proposal.value={status:'notice_unavailable'};return;}await run(s=>service.preview(token,ctx.receipt.acceptance_token,s),data=>{const p=normalizeInvitationPreview(data,auth.authUser.value?.email),n=readNotice(data.notice);if(!n||n.version!==ctx.notice?.version||n.digest!==ctx.notice?.digest)throw Object.assign(Error('Notice changed'),{status:409});preview=data;proposal.value={...p,existingAccount:false,existingProfile:!!auth.accountContext.value};privacyNotice.value=n;});}
  async function complete(payload){
-  const ctx=registration.context();if(!activationAvailable.value||!preview||proposal.value?.status!=='verified'||ctx?.token!==token||!ctx.receipt||payload?.proposalId!==preview.id||payload.guardianConfirmed!==true||typeof payload.video!== 'boolean'||(payload.video&&!proposal.value.club))return;
+  const ctx=registration.context();if(!activationAvailable.value||!preview||proposal.value?.status!=='verified'||ctx?.token!==token||!ctx.receipt||payload?.proposalId!==preview.id||payload.guardianConfirmed!==true||typeof payload.video!== 'boolean'||(payload.video&&(!proposal.value.club||!CLUBHOUSE_VIEW_BACKEND_ACCEPTED)))return;
   const ids=payload.confirmedPlayerIds;if(!Array.isArray(ids)||ids.length!==preview.players.length||new Set(ids).size!==ids.length||!preview.players.every(p=>ids.includes(p.id)))return;
   const f=payload.profile;if(!f?.fullName||!['en','zh','ja'].includes(f.preferredLanguage))return;
   // Existing account details are explicitly reviewed, never silently filled from user metadata.

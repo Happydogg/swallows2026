@@ -9,7 +9,7 @@ export const LEGAL_CHECKBOXES=Object.freeze({
  terms:Object.freeze({en:'I accept the Terms of Service.',zh:'我同意使用條款及細則。'}),
  privacy:Object.freeze({en:'I have read and acknowledge the Privacy Policy and Personal Information Collection Statement (PICS).',zh:'我已閱讀並知悉私隱政策及收集個人資料聲明。'}),
  guardian:Object.freeze({en:'I confirm the proposed guardian relationships are correct.',zh:'我確認上述家長／監護人關係正確無誤。'}),
- video:Object.freeze({en:'Allow approved training videos of the selected children to be shared privately with authorized members of their team Clubhouse. I can withdraw this permission under Me → Video Sharing Settings.',zh:'允許將所選兒童已獲批准的訓練影片，在其私人 Clubhouse 與獲授權球隊成員分享。我可透過「我的 → 影片分享設定」撤回授權。'})
+ video:Object.freeze({en:'Allow authorized current team members to view approved training videos of the selected children privately in their Clubhouse. This is viewing permission only. I can withdraw it under Me → Video Sharing Settings.',zh:'允許現時球隊的獲授權成員在私人 Clubhouse 觀看所選兒童已獲批准的訓練影片。此授權僅限觀看。我可透過「我的 → 影片分享設定」撤回授權。'})
 });
 export const readingLanguage=lang=>['zh','zh-Hant','zh-Hans'].includes(lang)?'zh':'en';
 // Match the eight top-level headings in the review-only bundle's known layout.

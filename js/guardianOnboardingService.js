@@ -1,3 +1,4 @@
+import {requireClubhouseViewing} from './clubhouseMvpPolicy.js';
 // AUTH-02 candidate: exact PR #31 contracts. No automatic v1 fallback.
 import {CONSENT02_RELEASE_ACCEPTED,readNotice,readReceipt} from './onboardingConsent02.js';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -48,6 +49,7 @@ export function createGuardianOnboardingService({client,captureSession,isCurrent
   preview:(invitation,acceptance,signal)=>{gate();return rpc('sdl_auth_onboarding_preview_v2',{p_token:token(invitation),p_acceptance:token(acceptance)},signal);},
   confirm:(invitation,acceptance,preview,players,form,signal)=>{
    gate();if(form.guardian!==true||typeof form.video!=='boolean')throw Error('Explicit guardian and video choices required.');
+   if(form.video)requireClubhouseViewing();
    if(!['en','zh-Hant','zh-Hans','ja'].includes(form.language))throw Error('Choose a supported language.');
    return rpc('sdl_auth_onboarding_confirm_v2',{p_token:token(invitation),p_acceptance:token(acceptance),p_preview:id(preview.preview_id),p_players:ids(players),p_guardian:true,p_name:text(form.name,120),p_language:form.language,p_mobile:mobile(form.mobile),p_video:form.video},signal);
   },
