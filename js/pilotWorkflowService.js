@@ -13,6 +13,7 @@ export function createPilotWorkflowService({auth,enabled=SUBMISSION_FEATURES_ENA
  const id=value=>{if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value??''))throw new MediaError('Invalid identifier.');return value;};
  const items=async(path,options)=>{const result=await request(path,options);if(!Array.isArray(result.items))throw new MediaError('Invalid response.');return result.items;};
  const post=(path,body,options)=>request(path,{...options,method:'POST',body});
+ const retiredInvitation=async()=>{throw new MediaError('Legacy invitations retired. Use Player & Guardian Management and verified onboarding.');};
  return{enabled,baseballProfile:(player,options)=>request(`/v2/players/${id(player)}/baseball-profile`,options),approveProfile:(player,approved,options)=>post(`/v2/players/${id(player)}/baseball-profile/approval`,{approved},options),administration:(org,options)=>request(`/v2/pilot/administration?organization_id=${id(org)}`,options),workspace:options=>request('/v2/pilot/workspace',options),
   growth:(player,options)=>items(`/v2/players/${id(player)}/growth`,options),
   saveGrowth:(player,body,options)=>post(`/v2/players/${id(player)}/growth`,body,options),
@@ -24,11 +25,7 @@ export function createPilotWorkflowService({auth,enabled=SUBMISSION_FEATURES_ENA
   family:(player,options)=>request(`/v2/players/${id(player)}/family`,options),
   coachStatistics:(player,options)=>items(`/v2/players/${id(player)}/coach-statistics`,options),
   contacts:(scope,options)=>items(`/v2/staff/contacts?team_id=${id(scope.team_id)}&purpose=${encodeURIComponent(scope.permission)}`,options),
-  invitations:(org,options)=>items(`/v2/onboarding/invitations?organization_id=${id(org)}`,options),
-  invitationPlayers:(org,options)=>items(`/v2/onboarding/players?organization_id=${id(org)}`,options),
-  issue:(player,email,options)=>post('/v2/onboarding/invitations',{player_id:id(player),email},options),
-  revoke:(row,options)=>post('/v2/onboarding/invitations/revoke',{id:id(row.id)},options),
-  redeem:(token,options)=>post('/v2/onboarding/invitations/redeem',{token},options),
+  invitations:retiredInvitation,invitationPlayers:retiredInvitation,issue:retiredInvitation,revoke:retiredInvitation,redeem:retiredInvitation,
   sharing:(row,choices,options)=>post(`/v2/club-enrollments/${id(row.id)}/sharing`,{generation:id(row.generation),...choices},options),
   permission:(body,options)=>post('/v2/staff/permissions',body,options)
  };

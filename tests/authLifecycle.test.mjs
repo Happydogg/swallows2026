@@ -333,8 +333,11 @@ test('prepared phone OTP and invitation onboarding interfaces validate inputs an
   assert.match(h.app.authError.value, /valid club invitation/i);
   h.app.inviteCode.value = 'SWALLOWS-INV-2026';
   h.app.redeemInvitation();
+  assert.match(h.app.authError.value, /complete secure invitation/i);
+  h.app.inviteCode.value = 'a'.repeat(64);
+  h.app.redeemInvitation();
   assert.equal(h.app.authError.value, '');
-  assert.match(h.app.authNotice.value, /Client-side parent-to-child linking is disabled/i);
+  assert.match(h.app.authNotice.value, /checked before any guardian association/i);
   assert.equal(h.app.guardianLinks.value.length, 0);
   assert.equal(h.calls.length, 0);
 });

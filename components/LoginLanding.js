@@ -48,10 +48,10 @@ export const LoginLanding={
      </form>
      <form v-else-if="authMethod==='invite'" @submit.prevent="redeemInvitation" class="mt-4 space-y-3">
       <p class="text-sm text-slate-300">Received a WhatsApp invitation? Sign in with the invited verified email. A link alone cannot grant access.</p>
-      <label class="block text-sm">Private invitation token<input id="sdl-invite-token" v-model="inviteCode" type="password" autocomplete="off" maxlength="64" :disabled="authBusy||!registrationEnabled" class="mt-1 w-full rounded-xl border border-slate-600 bg-slate-800 p-3"/></label>
-      <label class="block text-sm">Invited email<input id="sdl-invite-email" v-model="inviteEmail" type="email" autocomplete="email" :disabled="authBusy||!registrationEnabled" class="mt-1 w-full rounded-xl border border-slate-600 bg-slate-800 p-3"/></label>
-      <button type="submit" :disabled="authBusy||!registrationEnabled" class="min-h-11 w-full rounded-xl bg-blue-600 p-3 font-bold disabled:opacity-50">Continue with verified email</button>
-      <p v-if="!registrationEnabled" role="status" class="text-sm text-amber-300">Invitation redemption is not available yet.</p>
+      <label class="block text-sm">Private invitation token<input id="sdl-invite-token" v-model="inviteCode" type="password" autocomplete="off" maxlength="64" :disabled="authBusy" class="mt-1 w-full rounded-xl border border-slate-600 bg-slate-800 p-3"/></label>
+      <label class="block text-sm">Invited email<input id="sdl-invite-email" v-model="inviteEmail" type="email" autocomplete="email" :disabled="authBusy" class="mt-1 w-full rounded-xl border border-slate-600 bg-slate-800 p-3"/></label>
+      <button type="submit" :disabled="authBusy" class="min-h-11 w-full rounded-xl bg-blue-600 p-3 font-bold disabled:opacity-50">Continue with verified email</button>
+      <p class="text-xs text-slate-400">The link is verified only after sign-in. New account activation requires the approved privacy notice.</p>
      </form>
      <p v-else-if="authMethod==='phone'" class="mt-3 text-sm text-amber-300">SMS/WhatsApp OTP is not yet configured. Use password sign-in.</p>
      <p v-else-if="authMethod==='otp'" class="mt-3 text-sm text-amber-300">One-time code verification awaits backend integration. Use password sign-in.</p>

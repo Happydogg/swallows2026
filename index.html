@@ -125,13 +125,16 @@
     <!-- SDL-004-005: Authentication gate. No private app UI before verified session. -->
     <div v-if="!authReady" class="sd-session-check p-10 text-center text-slate-300" role="status">Checking secure session…</div>
     <login-landing v-else-if="!authUser" :controller="loginController" :current-lang="currentLang" :invitation-status="invitationEntryStatus" @change-language="currentLang = $event; saveLanguage()"></login-landing>
+    <main v-else-if="pendingInvitation" class="sd-content max-w-2xl mx-auto">
+      <invite-onboarding :key="authUser.id" :controller="guardianInvitation" :account-email="authUser.email || ''" @dismiss="dismissInvitePrompt" @sign-out="signOutAndClear"></invite-onboarding>
+    </main>
+    <main v-else-if="!accountContext" class="sd-content max-w-lg mx-auto">
+      <section class="sdl-panel space-y-3 p-5" aria-label="Limited account access"><h1 class="text-xl font-bold">Account access not verified</h1><p class="text-sm sdl-muted">Sign in using the invited verified email and reopen your private invitation link. Existing members may refresh their account permissions.</p><button type="button" @click="reloadMemberships" :disabled="authBusy" class="sdl-secondary px-4 py-3">Refresh account permissions</button><button type="button" @click="signOutAndClear" :disabled="authBusy" class="sdl-secondary px-4 py-3">Sign out</button></section>
+    </main>
     <template v-else>
       <app-shell :active-tab="activeTab" :mode="workspaceMode" :can-coach="isTeamCoach"
         :can-family="isVerifiedGuardian" :workspace-options="workspaceOptions" :account-email="authUser.email || ''" :sign-out-busy="authBusy"
         @navigate="navigateTab" @mode-change="changeWorkspace" @sign-out="signOutAndClear">
-
-      <invite-onboarding v-if="pendingInvitation" :controller="pilotController" :account-email="authUser.email || ''"
-        @dismiss="dismissInvitePrompt"></invite-onboarding>
 
       <section v-if="workspaceMode === 'coach' && ['home','team','stats'].includes(activeTab) && currentView === 'overview'" class="sdl-panel mb-4 grid gap-3 p-3 sm:grid-cols-2" aria-label="Coach roster scope">
         <label class="text-sm font-semibold">Club<select :value="coachOrganizationId" @change="changeCoachOrganization($event.target.value)" class="mt-2 block min-h-11 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2"><option value="">All authorized clubs</option><option v-for="org in coachOrganizations" :key="org.id" :value="org.id">{{ org.name }}</option></select></label>
@@ -181,7 +184,7 @@
       <managed-roster v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController"
         @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster" @open-profile="openManagedPlayerProfile" @navigate="navigateTab"></managed-roster>
 
-      <guardian-invitation-center v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace && !authError && !managedRosterController.denied.value" :key="authUser.id + ':' + workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :pilot="pilotController"></guardian-invitation-center>
+      <guardian-invitation-center v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace && !authError && !managedRosterController.denied.value" :key="authUser.id + ':' + workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :service="guardianService"></guardian-invitation-center>
 
       <staging-data-browser v-if="activeTab === 'team' && currentView === 'overview' && workspaceMode === 'family'"
         :players="visibleStagingPlayers" :mode="workspaceMode" :loading="loading || (workspaceMode === 'coach' && coachRosterLoading)"

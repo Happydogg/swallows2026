@@ -4,9 +4,10 @@ import { SUBMISSION_FEATURES_ENABLED, supabaseClient } from '../js/config.js';
 import { fetchAccountContext } from '../js/accountContextService.js';
 const { ref, computed } = Vue;
 
-export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = async () => {}, onContextChange = () => {}, onInvitation=()=>{} } = {}) {
+export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = async () => {}, onContextChange = () => {}, onInvitation=()=>{}, onVerifiedInvitationSession=()=>{} } = {}) {
   const authReady = ref(false);
   const authUser = ref(null);
+  let verifiedInvitationUser = null;
   const authError = ref('');
   const authNotice = ref('');
   const authBusy = ref(false);
@@ -43,12 +44,16 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
   const isCurrentIdentity = identity => !disposed && Boolean(identity.userId) &&
     identity.version === sessionVersion && identity.contextVersion === contextVersion && identity.userId === authUser.value?.id;
 
+  const captureInvitationSession = () => ({version:sessionVersion,contextVersion,userId:verifiedInvitationUser?.id});
+  const isCurrentInvitationSession = identity => !disposed && !!identity?.userId && identity.version===sessionVersion && identity.contextVersion===contextVersion && identity.userId===verifiedInvitationUser?.id && identity.userId===authUser.value?.id;
+
   function invalidateIdentity() {
     const previousId=authUser.value?.id;
     sessionVersion++;
     clearTimeout(refreshTimer);
     refreshTimer = null;
     authUser.value = null;
+    verifiedInvitationUser = null;
     orgMemberships.value = [];
     teamMemberships.value = [];
     guardianLinks.value = [];
@@ -105,12 +110,9 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
       authError.value = 'Enter a valid club invitation code provided by your team administrator.';
       return;
     }
-    if(SUBMISSION_FEATURES_ENABLED){
-      if(!/^[a-f0-9]{64}$/.test(code)){authError.value='Enter the complete secure invitation token from your club link.';return;}
-      onInvitation(code);if(inviteEmail.value.trim())loginEmail.value=inviteEmail.value.trim();setAuthMethod('email');
-      authNotice.value='Sign in with your invited verified email, then accept the invitation in the family workspace.';return;
-    }
-    authNotice.value = 'Invitation-based guardian onboarding awaits backend redemption endpoint (/v2/onboarding/invitations/redeem). Client-side parent-to-child linking is disabled for security.';
+    if(!/^[a-f0-9]{64}$/.test(code)){authError.value='Enter the complete secure invitation token from your club link.';return;}
+    onInvitation(code);if(inviteEmail.value.trim())loginEmail.value=inviteEmail.value.trim();inviteCode.value='';inviteEmail.value='';setAuthMethod('email');
+    authNotice.value='Sign in with your invited verified email. Your invitation will be checked before any guardian association is created.';
   }
 
   async function refreshIdentity(version,notify=true) {
@@ -123,10 +125,12 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
       if (!current()) return;
       if (error || !data?.user) {
         authUser.value = null;
+        verifiedInvitationUser = null;
         if (error) authError.value = error.message || 'Session verification failed';
         return;
       }
       verifiedUser = data.user;
+      verifiedInvitationUser = data.user.email_confirmed_at && !data.user.is_anonymous ? data.user : null;
       const context = await fetchAccountContext(data.user.id);
       if (!current()) return;
       // Keep the established narrow guardian projection (the new context only
@@ -152,7 +156,7 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
         authError.value = error.message || 'Authentication could not be verified';
       }
     } finally {
-      if (current()) authReady.value = true;
+      if (current()) {authReady.value = true;if(verifiedInvitationUser&&authUser.value?.id===verifiedInvitationUser.id)onVerifiedInvitationSession(verifiedInvitationUser);}
     }
   }
 
@@ -282,6 +286,6 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
     orgMemberships, teamMemberships, guardianLinks, accountContext,
     isTeamCoach, isOrgAdmin, isTeamManager, isVerifiedGuardian, isParentOnly,
     initializeAuth, signIn, signOut, registerEmail,reloadMemberships,
-    captureIdentity, isCurrentIdentity, disposeAuth
+    captureIdentity, isCurrentIdentity, captureInvitationSession, isCurrentInvitationSession, disposeAuth
   };
 }
