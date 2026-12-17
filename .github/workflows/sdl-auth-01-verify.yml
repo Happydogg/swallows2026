@@ -1,0 +1,44 @@
+name: AUTH-01 isolated frontend verification
+on:
+  push:
+    branches: [task/sdl-ux-003-auth-01-verify]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d4237952b96a5d9b61d0cd25947cc03633f2fbea
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.0'
+      - run: npm ci --ignore-scripts
+      - run: node --test tests/auth01.test.mjs tests/brand01b.test.mjs
+      - run: npm run build:ux-live
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d4237952b96a5d9b61d0cd25947cc03633f2fbea
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.0'
+      - run: npm ci --ignore-scripts
+      - run: npm install --ignore-scripts --no-save --package-lock=false tailwindcss@3.4.17 playwright-core@1.56.1
+      - run: |
+          printf '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n' > /tmp/auth-tailwind.css
+          ./node_modules/.bin/tailwindcss -i /tmp/auth-tailwind.css -o test-tailwind.css --content './index.html,./components/*.js,./tests/auth01Browser.mjs'
+      - run: node tests/auth01Browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auth01-screenshots
+          path: auth01-screenshots
+          retention-days: 14
