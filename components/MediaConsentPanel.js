@@ -56,7 +56,7 @@ export const MediaConsentPanel={
      result=validate(await service.setMediaConsent(id,generation,action,{signal:controller.signal}),id);
      if(!current())return;
      notice.value=result.active?'Sharing consent recorded. Videos remain private until explicitly published.':
-      'Sharing consent withdrawn. Future shared access is blocked.';
+      'Sharing consent withdrawn. Future teammate access is blocked; authorized private records are preserved.';
     }
     status.value=result;
    }catch(e){
@@ -90,13 +90,13 @@ export const MediaConsentPanel={
  template:`
  <section class="sdl-panel space-y-3 p-4 sm:p-5" aria-label="Clubhouse video sharing consent">
   <header class="flex flex-wrap items-center justify-between gap-2">
-   <h2 class="sdl-section-title">Clubhouse video sharing</h2>
+   <h2 class="sdl-section-title">Video Sharing Settings</h2>
    <span class="rounded-md border border-slate-600 px-2 py-1 text-xs text-slate-300">Optional</span>
   </header>
   <p class="text-xs text-amber-200">Synthetic staging test only. Do not grant consent for real player footage in this test environment.</p>
-  <label class="block text-sm text-slate-300">Player
+  <label class="block text-sm text-slate-300">Child / club player profile
    <select :value="selected" @change="select($event.target.value)" class="mt-1 w-full min-h-11 rounded-lg border border-slate-600 bg-slate-950 px-3">
-    <option value="">Choose a player</option><option v-for="p in players" :key="p.id" :value="p.id">{{ p.preferred_name || 'My player' }}</option>
+    <option value="">Choose a player</option><option v-for="p in players" :key="p.id" :value="p.id">{{ p.preferred_name || 'My player' }} · {{ p.organization_name || p.team_name || ('Profile #'+(p.jersey||'–')) }}</option>
    </select>
   </label>
   <p v-if="busy" role="status" class="text-sm text-slate-400">Checking consent…</p>
@@ -105,11 +105,11 @@ export const MediaConsentPanel={
   <button v-if="selected" type="button" @click="refresh" :disabled="busy" class="sdl-secondary px-3 py-2 text-sm">Refresh consent</button>
   <template v-if="status">
    <div class="rounded-xl border border-slate-700 bg-slate-950/60 p-3">
-    <p class="font-semibold">{{status.organization_name}}</p>
+    <p class="text-xs sdl-muted">Verified club for the selected child profile</p><p class="font-semibold">{{status.organization_name}}</p>
     <p class="mt-1 text-sm" :class="status.active?'text-emerald-200':'text-slate-300'">{{status.active ? 'Consent active' : 'Not sharing'}}</p>
    </div>
    <p class="text-sm text-slate-300">Optional standing consent for this continuous club enrollment. Private storage and statistics sharing are separate. Only independently approved, explicitly published single-athlete clips may be shared with authorized current team members.</p>
-   <p class="text-sm text-slate-300">Consent includes viewing and downloading. Authorized team members may save explicitly published clips when the download feature is enabled. Withdrawal stops future shared access; copies already delivered cannot be remotely deleted. Leaving the club ends consent.</p>
+   <p class="text-sm text-slate-300">Consent includes viewing and downloading. Authorized team members may save explicitly published clips when the download feature is enabled. Withdrawal stops future teammate access and preserves authorized private records; copies already delivered cannot be remotely deleted. Leaving the club ends consent.</p>
    <p class="text-xs text-slate-400">Policy: {{status.policy_version}}</p>
    <p v-if="status.active && status.accepted_at" class="text-xs text-slate-400">Accepted: {{new Date(status.accepted_at).toLocaleString()}}</p>
    <template v-if="!status.active && status.can_accept">

@@ -1,28 +1,28 @@
-// AUTH-01 UI contract draft only. SDL-004 must normalize a verified server
-// response into these props. No backend, storage, registration or linking here.
-// Live application intentionally passes no proposal or activation capability.
+// CONSENT-02 candidate: mandatory legal acceptance and independent optional video intent.
+// Actual activation is owned by the verified backend controller.
 export const ParentOnboardingWizard={
  name:'ParentOnboardingWizard',
- props:{accountEmail:{type:String,required:true},proposal:{type:Object,default:null},privacyNotice:{type:Object,default:null},activationAvailable:Boolean,busy:Boolean,error:{type:String,default:''}},
+ props:{accountEmail:{type:String,required:true},proposal:{type:Object,default:null},privacyNotice:{type:Object,default:null},legalBundle:{type:Object,default:null},videoOptions:{type:Array,default:()=>[]},videoPolicy:{type:Object,default:null},activationAvailable:Boolean,busy:Boolean,error:{type:String,default:''}},
  emits:['complete','incorrect'],
  setup(props,{emit}){
-  const step=Vue.ref(1),selected=Vue.ref([]),name=Vue.ref(''),country=Vue.ref('+852'),mobile=Vue.ref(''),language=Vue.ref('en'),guardian=Vue.ref(false),privacy=Vue.ref(false);
+  const step=Vue.ref(1),selected=Vue.ref([]),name=Vue.ref(''),country=Vue.ref('+852'),mobile=Vue.ref(''),language=Vue.ref('en'),guardian=Vue.ref(false),privacy=Vue.ref(false),terms=Vue.ref(false),videoSelected=Vue.ref([]);
   const verified=Vue.computed(()=>{const p=props.proposal;return !!(p?.status==='verified'&&typeof p.proposalId==='string'&&p.proposalId&&props.accountEmail&&typeof p.recipientEmail==='string'&&p.recipientEmail.trim().toLowerCase()===props.accountEmail.trim().toLowerCase()&&Array.isArray(p.children)&&p.children.length&&p.children.every(c=>typeof c.id==='string'&&c.id&&typeof c.name==='string'&&typeof c.relationship==='string')&&new Set(p.children.map(c=>c.id)).size===p.children.length);});
   const existing=Vue.computed(()=>verified.value&&props.proposal.existingAccount===true);
   const status=Vue.computed(()=>['invalid','expired','revoked','already_used','changed','notice_unavailable'].includes(props.proposal?.status)?props.proposal.status:'pending');
-  const noticeReady=Vue.computed(()=>typeof props.privacyNotice?.version==='string'&&!!props.privacyNotice.version&&typeof props.privacyNotice?.text==='string'&&!!props.privacyNotice.text.trim());
-  const reset=()=>{step.value=1;selected.value=[];name.value=props.proposal?.status==='verified'&&!props.proposal.existingProfile?String(props.proposal.suggestedName||''):'';country.value='+852';mobile.value='';language.value='en';guardian.value=false;privacy.value=false;};
-  Vue.watch([()=>props.accountEmail,()=>props.proposal],reset,{flush:'sync'});
+  const noticeReady=Vue.computed(()=>props.legalBundle?.version==='1.1'&&props.legalBundle.noticeVersion===props.privacyNotice?.version&&props.legalBundle.noticeDigest===props.privacyNotice?.digest&&!!props.legalBundle.terms?.text&&!!props.legalBundle.privacy?.text&&!!props.legalBundle.guardianDeclaration);
+  const availableVideoOptions=Vue.computed(()=>props.videoPolicy?.version==='sdl004-clubhouse-view-download-v2'?props.videoOptions.filter(o=>selected.value.includes(o.playerId)):[]);
+  const reset=()=>{step.value=1;selected.value=[];name.value=props.proposal?.status==='verified'&&!props.proposal.existingProfile?String(props.proposal.suggestedName||''):'';country.value='+852';mobile.value='';language.value='en';guardian.value=false;privacy.value=false;terms.value=false;videoSelected.value=[];};
+  Vue.watch([()=>props.accountEmail,()=>props.proposal,()=>props.legalBundle,()=>props.videoPolicy],reset,{flush:'sync'});
   Vue.watch(verified,ok=>{if(!ok)reset();},{flush:'sync'});
   const correctSelection=Vue.computed(()=>verified.value&&selected.value.length===props.proposal.children.length&&props.proposal.children.every(c=>selected.value.includes(c.id)));
   const profileValid=Vue.computed(()=>existing.value||!!name.value.trim()&&name.value.trim().length<=120&&(!mobile.value.trim()||/^\+[1-9][0-9]{7,14}$/.test(country.value+mobile.value.replace(/\D/g,''))));
   function next(){if(props.busy||!verified.value)return;if(step.value===1)step.value=2;else if(step.value===2&&correctSelection.value)step.value=existing.value?4:3;else if(step.value===3&&profileValid.value)step.value=4;}
   function back(){if(props.busy)return;if(step.value===4)step.value=existing.value?2:3;else if(step.value>1)step.value--;}
   function complete(){
-   if(props.busy||!props.activationAvailable||!correctSelection.value||!profileValid.value||!noticeReady.value||!guardian.value||!privacy.value||step.value!==4)return;
-   emit('complete',{proposalId:props.proposal.proposalId,confirmedPlayerIds:[...selected.value],profile:existing.value?null:{fullName:name.value.trim(),mobile:mobile.value.trim()?country.value+mobile.value.replace(/\D/g,''):null,preferredLanguage:language.value},privacyNoticeVersion:props.privacyNotice.version,guardianConfirmed:true,privacyAcknowledged:true});
+   if(props.busy||!props.activationAvailable||!correctSelection.value||!profileValid.value||!noticeReady.value||!guardian.value||!privacy.value||!terms.value||step.value!==4)return;
+   emit('complete',{proposalId:props.proposal.proposalId,confirmedPlayerIds:[...selected.value],profile:existing.value?null:{fullName:name.value.trim(),mobile:mobile.value.trim()?country.value+mobile.value.replace(/\D/g,''):null,preferredLanguage:language.value},privacyNoticeVersion:props.privacyNotice.version,legalBundleVersion:props.legalBundle.version,termsAccepted:true,guardianConfirmed:true,privacyAcknowledged:true,videoSharingPlayerIds:availableVideoOptions.value.filter(o=>videoSelected.value.includes(o.playerId)).map(o=>o.playerId),videoSharingPolicyVersion:props.videoPolicy?.version||null});
   }
-  return {step,selected,name,country,mobile,language,guardian,privacy,verified,existing,status,noticeReady,correctSelection,profileValid,next,back,complete};
+  return {step,selected,name,country,mobile,language,guardian,privacy,terms,videoSelected,availableVideoOptions,verified,existing,status,noticeReady,correctSelection,profileValid,next,back,complete};
  },
  template:`
  <div class="space-y-4" aria-label="Parent onboarding wizard">
@@ -51,12 +51,12 @@ export const ParentOnboardingWizard={
    <div v-if="step===4" class="space-y-3">
     <h3 class="text-lg font-bold">4. Privacy and confirmation</h3>
     <p v-if="existing" class="text-sm sdl-muted">Your existing account details and linked children will be preserved.</p>
-    <p v-if="noticeReady" class="sdl-inset whitespace-pre-wrap p-3 text-sm">{{privacyNotice.text}}</p><p v-else role="status" class="text-sm text-amber-300">Approved privacy notice not available. Activation is disabled.</p>
+    <template v-if="noticeReady"><details class="sdl-inset p-3"><summary class="cursor-pointer py-2 font-semibold">Terms of Service · v{{legalBundle.terms.version}}</summary><p class="whitespace-pre-wrap break-words text-sm">{{legalBundle.terms.text}}</p></details><details class="sdl-inset p-3"><summary class="cursor-pointer py-2 font-semibold">Privacy Policy · v{{legalBundle.privacy.version}}</summary><p class="whitespace-pre-wrap break-words text-sm">{{legalBundle.privacy.text}}</p></details><label class="flex gap-3 text-sm"><input type="checkbox" v-model="terms" :disabled="busy" class="h-5 w-5 shrink-0"/>I accept the Terms of Service.</label><p class="whitespace-pre-wrap text-sm sdl-muted">{{legalBundle.guardianDeclaration}}</p></template><p v-else role="status" class="text-sm text-amber-300">Approved Terms and Privacy Policy v1.1 are not available. Registration is disabled.</p>
     <label class="flex gap-3 text-sm"><input type="checkbox" v-model="guardian" :disabled="busy" class="h-5 w-5 shrink-0"/>I confirm the proposed guardian relationships are correct.</label>
-    <label class="flex gap-3 text-sm"><input type="checkbox" v-model="privacy" :disabled="busy||!noticeReady" class="h-5 w-5 shrink-0"/>I have read the approved privacy notice.</label>
-    <p class="text-xs sdl-muted">Optional media-sharing consent is separate and is not granted here.</p>
-    <button type="button" @click="complete" :disabled="busy||!activationAvailable||!noticeReady||!guardian||!privacy||!correctSelection||!profileValid" class="sdl-primary w-full px-4 py-3 disabled:opacity-50">{{busy?'Verifying…':'Complete and return to Home'}}</button>
-    <p v-if="!activationAvailable" class="text-xs sdl-muted">Account activation service unavailable.</p>
+    <label class="flex gap-3 text-sm"><input type="checkbox" v-model="privacy" :disabled="busy||!noticeReady" class="h-5 w-5 shrink-0"/>I accept the Privacy Policy.</label>
+    <section class="sdl-inset space-y-3 p-3" aria-label="Optional Clubhouse video sharing"><h4 class="font-bold">Team video sharing (optional)</h4><p class="text-sm sdl-muted">Your account does not depend on this choice. Nothing is published by selecting it. Statistics sharing and public distribution are not authorized.</p><template v-if="noticeReady&&availableVideoOptions.length"><p class="text-sm whitespace-pre-wrap break-words">{{videoPolicy.text}}</p><label v-for="option in availableVideoOptions" :key="option.playerId" class="sdl-panel flex gap-3 p-3 text-sm"><input type="checkbox" v-model="videoSelected" :value="option.playerId" :disabled="busy||!activationAvailable" class="h-5 w-5 shrink-0"/><span><strong class="block">{{option.playerName}} · {{option.organizationName}}</strong>I choose optional standing permission for approved, explicitly published private Clubhouse videos to be viewed and downloaded by authorized current team members within this club.</span></label><p class="text-xs sdl-muted">Permission applies only after verified association and an accepted server receipt. Withdraw anytime in Me → Video Sharing Settings. Previously delivered copies cannot be recalled.</p></template><p v-else class="text-sm sdl-muted">Optional permission is unavailable until the verified club scope and approved disclosure are supplied. You can leave it off.</p></section>
+    <button type="button" @click="complete" :disabled="busy||!activationAvailable||!noticeReady||!guardian||!privacy||!terms||!correctSelection||!profileValid" class="sdl-primary w-full px-4 py-3 disabled:opacity-50">{{busy?'Verifying…':'Complete and return to Home'}}</button>
+    <p v-if="!activationAvailable" class="text-xs sdl-muted">Registration is on hold pending legal and backend acceptance.</p>
    </div>
    <button v-if="step>1" type="button" @click="back" :disabled="busy" class="sdl-secondary px-4 py-2 text-sm">Back</button>
   </template>
