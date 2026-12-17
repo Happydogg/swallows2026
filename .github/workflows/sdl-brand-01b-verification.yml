@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0da8fee89f4d7ce376fe2b454f8ce6a9a5d6816a
+          ref: 92902b0771a7639f7ec85af90bde67fbf701380a
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -23,19 +23,19 @@ jobs:
       - name: Static build
         if: always() && steps.brand.outcome != 'skipped'
         run: npm run build:staging
-      - name: Video and Vue regression
-        if: always() && steps.brand.outcome != 'skipped'
-        run: npm run test:videos
       - name: Install existing Worker build dependencies
         id: workerdeps
         if: always() && steps.brand.outcome != 'skipped'
         run: npm ci --ignore-scripts --prefix backend/worker
+      - name: Video and Vue regression
+        if: always() && steps.workerdeps.outcome == 'success'
+        run: npm run test:videos
       - name: Local Worker package verification (no deployment)
         id: worker
-        if: steps.workerdeps.outcome == 'success'
+        if: always() && steps.workerdeps.outcome == 'success'
         run: npm run check:worker
       - name: Complete repository regression
-        if: steps.worker.outcome == 'success'
+        if: always() && steps.worker.outcome == 'success'
         run: npm test
   browser:
     runs-on: ubuntu-latest
@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0da8fee89f4d7ce376fe2b454f8ce6a9a5d6816a
+          ref: 92902b0771a7639f7ec85af90bde67fbf701380a
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
