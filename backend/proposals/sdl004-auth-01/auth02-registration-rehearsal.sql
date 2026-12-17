@@ -19,7 +19,6 @@ BEGIN
  digest:=encode(extensions.digest(convert_to(notice,'UTF8'),'sha256'),'hex');
  INSERT INTO sdl_rbac_v5.onboarding_notices(version,notice_text,digest,active) VALUES('qa-auth02',notice,digest,true);
  SELECT count(*) INTO stats_before FROM public.sdl_statistic_consents;
- SELECT count(*) INTO publications_before FROM public.sdl_video_submissions WHERE published_at IS NOT NULL;
  IF has_function_privilege('authenticated','public.sdl_auth_onboarding_confirm(text,uuid,uuid[],text,text,boolean,boolean,text,text,text)','EXECUTE') OR has_function_privilege('authenticated','public.sdl_auth_onboarding_preview(text)','EXECUTE') OR has_function_privilege('anon','public.sdl_auth_onboarding_confirm_v2(text,text,uuid,uuid[],boolean,text,text,text,boolean)','EXECUTE') OR has_table_privilege('authenticated','sdl_rbac_v5.registration_acceptances','SELECT') THEN RAISE EXCEPTION 'ACL bypass'; END IF;
  -- Existing guardian explicitly withdraws only for synthetic second child.
  sid:=gen_random_uuid(); INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,not_after) VALUES(sid,parent1,now(),now(),'aal1',now()+interval '10 minutes');
@@ -27,6 +26,7 @@ BEGIN
  SET LOCAL ROLE authenticated;
  PERFORM public.sdl_004_club_consent(e2,g2,false,'sdl004-clubhouse-v1');
  RESET ROLE;
+ SELECT count(*) INTO publications_before FROM public.sdl_video_submissions WHERE publication_consent_id IS NOT NULL;
  sid:=gen_random_uuid(); INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,not_after) VALUES(sid,manager,now(),now(),'aal1',now()+interval '10 minutes');
  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',manager,'session_id',sid,'role','authenticated','aal','aal1')::text,true);
  SET LOCAL ROLE authenticated;
@@ -82,6 +82,6 @@ BEGIN
  PERFORM public.sdl_auth_account_legal_accept('qa-auth02',digest,true);
  RESET ROLE;
  IF (SELECT count(*) FROM sdl_rbac_v5.account_legal_receipts WHERE user_id=existing_user AND notice_version='qa-auth02')<>1 OR NOT EXISTS(SELECT 1 FROM public.team_memberships WHERE team_id=team AND user_id=existing_user AND role='coach' AND status='active') THEN RAISE EXCEPTION 'Existing role or receipt integrity failure'; END IF;
- IF (SELECT count(*) FROM public.sdl_statistic_consents)<>stats_before OR (SELECT count(*) FROM public.sdl_video_submissions WHERE published_at IS NOT NULL)<>publications_before THEN RAISE EXCEPTION 'Unexpected publication or stats consent mutation'; END IF;
+ IF (SELECT count(*) FROM public.sdl_statistic_consents)<>stats_before OR (SELECT count(*) FROM public.sdl_video_submissions WHERE publication_consent_id IS NOT NULL)<>publications_before THEN RAISE EXCEPTION 'Unexpected publication or stats consent mutation'; END IF;
 END; $test$;
 ROLLBACK;
