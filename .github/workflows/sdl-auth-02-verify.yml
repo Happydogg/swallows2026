@@ -11,13 +11,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 235760ddbe591ed9fe2a117bb4f034e08e5844ec
+          ref: 1a4dcac3cdd0dd8bd91ce406e4d935f0b3538bfb
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.0'
       - run: npm ci --ignore-scripts
-      - run: node --experimental-vm-modules --test tests/legalDocuments.test.mjs tests/onboardingConsent02.test.mjs tests/auth01RpcIntegration.test.mjs tests/auth01.test.mjs tests/brand01b.test.mjs tests/finalPilot.client.test.mjs
+      - run: node --experimental-vm-modules --test tests/consent03Frontend.test.mjs tests/legalDocuments.test.mjs tests/onboardingConsent02.test.mjs tests/auth01RpcIntegration.test.mjs tests/auth01.test.mjs tests/brand01b.test.mjs tests/finalPilot.client.test.mjs
       - run: npm run build:ux-live
   browser:
     runs-on: ubuntu-latest
@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 235760ddbe591ed9fe2a117bb4f034e08e5844ec
+          ref: 1a4dcac3cdd0dd8bd91ce406e4d935f0b3538bfb
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
