@@ -5,7 +5,7 @@ export const RegistrationLegalPanel={
  Vue.watch(()=>props.controller.legal.value,()=>{terms.value=false;privacy.value=false;},{flush:'sync'});
  async function accept(){if(!terms.value||!privacy.value)return;await props.controller.accept(true);if(props.controller.accepted.value)emit('accepted');}
  Vue.onMounted(()=>{if(props.controller.available&&!props.controller.legal.value&&!props.controller.accepted.value)void props.controller.load();});
- return {terms,privacy,email,code,accept,...props.controller};},
+ return {...props.controller,terms,privacy,email,code,accept};},
  template:`
  <section class="sdl-inset space-y-3 rounded-xl border border-slate-600 p-3 text-sm" aria-label="Registration legal acceptance">
  <h3 class="font-bold">Before you register</h3>

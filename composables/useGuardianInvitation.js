@@ -10,7 +10,7 @@ export function normalizeInvitationPreview(data,email){
  return {status:'verified',proposalId:data.id,recipientEmail:data.email,children:data.players.map(p=>({id:p.id,name:p.name,team:p.team,jersey:p.jersey,relationship:p.relationship})),club:data.club&&uuid.test(data.club.id??'')&&typeof data.club.name==='string'&&data.club.name.trim()?{id:data.club.id,name:data.club.name}:null,suggestedName:typeof data.suggested_name==='string'?data.suggested_name:'',suggestedMobile:typeof data.suggested_mobile==='string'?data.suggested_mobile:''};
 }
 export function useGuardianInvitation({auth,service,registration,onLinked=async()=>{},releaseAccepted=CONSENT02_RELEASE_ACCEPTED}){
- const proposal=Vue.ref(null),privacyNotice=Vue.ref(null),activationAvailable=Vue.computed(()=>releaseAccepted&&proposal.value?.status==='verified'),busy=Vue.ref(false),error=Vue.ref(''),notice=Vue.ref(''),finished=Vue.ref(false);
+ const proposal=Vue.ref(null),privacyNotice=Vue.ref(null),activationAvailable=Vue.computed(()=>releaseAccepted&&registration.accepted.value&&proposal.value?.status==='verified'),busy=Vue.ref(false),error=Vue.ref(''),notice=Vue.ref(''),finished=Vue.ref(false);
  let token='',preview=null,epoch=0,abort=null,identity=null;
  const clearPreview=()=>{preview=null;proposal.value=null;privacyNotice.value=null;};
  function reset(){epoch++;abort?.abort();abort=null;token='';identity=null;clearPreview();busy.value=false;error.value='';notice.value='';finished.value=false;}

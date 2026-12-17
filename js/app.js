@@ -53,6 +53,8 @@ import { InviteOnboarding } from '../components/InviteOnboarding.js';
 import {supabaseClient} from './config.js';
 import {createGuardianOnboardingService} from './guardianOnboardingService.js';
 import {useGuardianInvitation} from '../composables/useGuardianInvitation.js';
+import {AccountLegalPanel} from '../components/AccountLegalPanel.js';
+import {CONSENT02_RELEASE_ACCEPTED} from './onboardingConsent02.js';
 import {useRegistrationAcceptance} from '../composables/useRegistrationAcceptance.js';
 import { GuardianInvitationCenter, AccountFamilyPanel } from '../components/AuthFamilyPanels.js';
 import { AppHeader } from '../components/AppHeader.js';
@@ -68,7 +70,7 @@ const { createApp, ref, onMounted, onUnmounted, markRaw, computed } = Vue;
 
 createApp({
   components: {
-    PilotWorkspace, PerformanceInbox, LoginLanding, AppShell, CoachHome, ParentHome, StatsHub, AuthorizedStatsBoard, StagingDataBrowser, AvatarManager, InviteOnboarding, GuardianInvitationCenter, AccountFamilyPanel, AppHeader, TeamOverview, CoachTeamRoster, PlayerFormModal, PlayerProfile, PrivateMediaPanel, MediaConsentPanel, MediaPublicationPanel, ClubhouseMediaPanel, SubmissionWorkspace, ClubEnrollmentAdmin,
+    PilotWorkspace, PerformanceInbox, LoginLanding, AppShell, CoachHome, ParentHome, StatsHub, AuthorizedStatsBoard, StagingDataBrowser, AvatarManager, InviteOnboarding, GuardianInvitationCenter, AccountFamilyPanel, AccountLegalPanel, AppHeader, TeamOverview, CoachTeamRoster, PlayerFormModal, PlayerProfile, PrivateMediaPanel, MediaConsentPanel, MediaPublicationPanel, ClubhouseMediaPanel, SubmissionWorkspace, ClubEnrollmentAdmin,
     SessionFormModal, UploadVideoModal, ArAnalyzerModal, ManagedRoster, PerformanceWorkspace, ActionCenter, VideoReviewInbox, VideoLibrary, CoachBatchUpload
   },
   setup() {
@@ -103,6 +105,7 @@ createApp({
     const pendingInvitation=ref(false);
     const onboardingVideoResult=ref(null);
     const auth = useAuthSession({
+      onSignedOut:()=>{registration.reset();initialInvitation='';invitationEntryStatus.value='';},
       onInvitation:token=>{initialInvitation=token;registration.begin(token);invitationEntryStatus.value='received';},
       onIdentityChange: previous => {if(previous?.userId){initialInvitation='';registration.reset();invitationEntryStatus.value='';}clearSensitiveState();},
       onVerifiedInvitationSession:()=>{if(initialInvitation){guardianInvitation.begin(initialInvitation);initialInvitation='';invitationEntryStatus.value='';pendingInvitation.value=true;}},
@@ -628,7 +631,7 @@ createApp({
     onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();guardianInvitation.reset();registration.reset();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
 
     return {
-      currentLang, t, saveLanguage, loading, isSaving, currentView, overviewTab, activeTab, workspaceMode, familyPlayers, visibleStagingPlayers, coachRosterDisplay, mediaOriginAllowed, statsFamilyCards: submissionWorkspace.cards, navigateTab, changeWorkspace, pendingInvitation, invitationEntryStatus, dismissInvitePrompt, onboardingVideoResult, guardianService, registration:markRaw(registration), guardianInvitation:markRaw(guardianInvitation), searchQuery,
+      currentLang, t, saveLanguage, loading, isSaving, currentView, overviewTab, activeTab, workspaceMode, familyPlayers, visibleStagingPlayers, coachRosterDisplay, mediaOriginAllowed, statsFamilyCards: submissionWorkspace.cards, navigateTab, changeWorkspace, pendingInvitation, invitationEntryStatus, dismissInvitePrompt, onboardingVideoResult, auth02Available:CONSENT02_RELEASE_ACCEPTED, guardianService, registration:markRaw(registration), guardianInvitation:markRaw(guardianInvitation), searchQuery,
       selectedPlayer, players, sessions, profileHistoryLoading, profileHistoryError, drillVideos, coachRoster, coachRosterLoading, coachRosterError, selectCoachRosterPlayer, openAuthorizedPlayerVideos, openFamilyPlayerProfile, openManagedPlayerProfile, leavePlayerProfile, canEditPlayerPhoto: avatarManager.canEdit, avatarManager,
       formatImgUrl, triggerPrintReport,
       ...auth, signInAndLoad, signOutAndClear,

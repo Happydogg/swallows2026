@@ -7,24 +7,25 @@ export const ParentOnboardingWizard={
  setup(props,{emit}){
   const step=Vue.ref(1),selected=Vue.ref([]),name=Vue.ref(''),country=Vue.ref('+852'),mobile=Vue.ref(''),language=Vue.ref('en'),guardian=Vue.ref(false),video=Vue.ref(false);
   const verified=Vue.computed(()=>{const p=props.proposal;return !!(p?.status==='verified'&&typeof p.proposalId==='string'&&p.proposalId&&props.accountEmail&&typeof p.recipientEmail==='string'&&p.recipientEmail.trim().toLowerCase()===props.accountEmail.trim().toLowerCase()&&Array.isArray(p.children)&&p.children.length&&p.children.every(c=>typeof c.id==='string'&&c.id&&typeof c.name==='string'&&typeof c.relationship==='string')&&new Set(p.children.map(c=>c.id)).size===p.children.length);});
-  const existing=Vue.computed(()=>verified.value&&props.proposal.existingAccount===true);
+  const existing=Vue.computed(()=>verified.value&&props.proposal.existingProfile===true);
   const status=Vue.computed(()=>['invalid','expired','revoked','already_used','changed','notice_unavailable'].includes(props.proposal?.status)?props.proposal.status:'pending');
   const reset=()=>{step.value=1;selected.value=[];name.value=props.proposal?.status==='verified'&&!props.proposal.existingProfile?String(props.proposal.suggestedName||''):'';country.value='+852';mobile.value='';language.value='en';guardian.value=false;video.value=false;};
   Vue.watch([()=>props.accountEmail,()=>props.proposal],reset,{flush:'sync'});
   Vue.watch(verified,ok=>{if(!ok)reset();},{flush:'sync'});
   const correctSelection=Vue.computed(()=>verified.value&&selected.value.length===props.proposal.children.length&&props.proposal.children.every(c=>selected.value.includes(c.id)));
-  const profileValid=Vue.computed(()=>existing.value||!!name.value.trim()&&name.value.trim().length<=120&&(!mobile.value.trim()||/^\+[1-9][0-9]{7,14}$/.test(country.value+mobile.value.replace(/\D/g,''))));
-  function next(){if(props.busy||!verified.value)return;if(step.value===1)step.value=2;else if(step.value===2&&correctSelection.value&&guardian.value)step.value=existing.value?4:3;else if(step.value===3&&profileValid.value)step.value=4;}
-  function back(){if(props.busy)return;if(step.value===4)step.value=existing.value?2:3;else if(step.value>1)step.value--;}
+  const profileValid=Vue.computed(()=>!!name.value.trim()&&name.value.trim().length<=120&&(!mobile.value.trim()||/^\+[1-9][0-9]{7,14}$/.test(country.value+mobile.value.replace(/\D/g,''))));
+  Vue.watch(correctSelection,ok=>{if(!ok)video.value=false;},{flush:'sync'});
+  function next(){if(props.busy||!verified.value)return;if(step.value===1)step.value=2;else if(step.value===2&&correctSelection.value&&guardian.value)step.value=3;}
+  function back(){if(props.busy)return;if(step.value>1)step.value--;}
   function complete(){
-   if(props.busy||!props.activationAvailable||!correctSelection.value||!profileValid.value||!guardian.value||step.value!==4)return;
-   emit('complete',{proposalId:props.proposal.proposalId,confirmedPlayerIds:[...selected.value],profile:existing.value?null:{fullName:name.value.trim(),mobile:mobile.value.trim()?country.value+mobile.value.replace(/\D/g,''):null,preferredLanguage:language.value},guardianConfirmed:true,video:!!props.proposal.club&&video.value});
+   if(props.busy||!props.activationAvailable||!correctSelection.value||!profileValid.value||!guardian.value||step.value!==3)return;
+   emit('complete',{proposalId:props.proposal.proposalId,confirmedPlayerIds:[...selected.value],profile:{fullName:name.value.trim(),mobile:mobile.value.trim()?country.value+mobile.value.replace(/\D/g,''):null,preferredLanguage:language.value},guardianConfirmed:true,video:!!props.proposal.club&&video.value});
   }
   return {step,selected,name,country,mobile,language,guardian,video,verified,existing,status,correctSelection,profileValid,next,back,complete};
  },
  template:`
  <div class="space-y-4" aria-label="Parent onboarding wizard">
-  <ol class="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Parent onboarding progress"><li v-for="(title,i) in ['Verify your account','Confirm your children','Complete your account','Finish']" :key="title" :aria-current="step===i+1?'step':undefined" class="sdl-inset p-3 text-xs font-semibold"><span class="mb-1 block text-emerald-300">Step {{i+1}}</span>{{title}}<span v-if="existing&&i===2" class="block text-slate-400">Existing account</span></li></ol>
+  <ol class="grid grid-cols-3 gap-2" aria-label="Parent onboarding progress"><li v-for="(title,i) in ['Verify your account','Confirm your children','Complete your account']" :key="title" :aria-current="step===i+1?'step':undefined" class="sdl-inset p-3 text-xs font-semibold"><span class="mb-1 block text-emerald-300">Step {{i+1}}</span>{{title}}<span v-if="existing&&i===2" class="block text-slate-400">Existing account</span></li></ol>
   <div v-if="step===1" class="space-y-3 sdl-inset p-4">
    <h3 class="text-lg font-bold">1. Verify your account</h3><p class="text-sm">Signed in as <strong class="break-all">{{accountEmail}}</strong>.</p>
    <p v-if="verified" class="text-sm text-emerald-300">The invitation recipient has been verified.</p>
@@ -39,15 +40,14 @@ export const ParentOnboardingWizard={
     <button type="button" :disabled="busy" @click="$emit('incorrect')" class="sdl-secondary w-full px-3 py-2 text-sm">Incorrect or missing child? Request correction</button>
     <button type="button" @click="next" :disabled="busy||!correctSelection||!guardian" class="sdl-primary w-full px-4 py-3 disabled:opacity-50">Continue</button>
    </div>
-   <div v-if="step===3&&!existing" class="space-y-3">
+   <div v-if="step===3" class="space-y-3">
     <h3 class="text-lg font-bold">3. {{proposal.existingProfile?'Review account details':'Complete your account'}}</h3><p v-if="proposal.existingProfile" class="text-sm sdl-muted">Confirm your name and language for the onboarding receipt. Your existing profile, linked children and roles are preserved.</p>
     <label class="block text-sm font-semibold">Full name<input v-model="name" maxlength="120" autocomplete="name" :disabled="busy" class="mt-1 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3"/></label>
     <p class="text-sm">Verified email: <strong class="break-all">{{accountEmail}}</strong></p>
     <details v-if="!proposal.existingProfile" class="sdl-inset p-3"><summary class="cursor-pointer py-2 font-semibold">Mobile and additional account options</summary><label class="mt-2 block text-sm">Country code<select v-model="country" :disabled="busy" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 p-3"><option v-for="code in ['+852','+86','+853','+65','+81','+886','+44','+1','+61','+64','+82','+60','+66','+91','+33','+49']" :key="code">{{code}}</option></select></label><label class="mt-2 block text-sm">Optional mobile number<input type="tel" v-model="mobile" maxlength="18" autocomplete="tel-national" :disabled="busy" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 p-3"/></label><p class="mt-1 text-xs sdl-muted">Unverified. Not available for login.</p><button type="button" disabled class="sdl-secondary mt-3 px-3 py-2 text-sm opacity-60">Create optional password · unavailable</button><button type="button" disabled class="sdl-secondary mt-2 px-3 py-2 text-sm opacity-60">Connect Google · unavailable</button></details>
     <label class="block text-sm">Preferred language<select v-model="language" :disabled="busy" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 p-3"><option value="en">English</option><option value="zh">繁體中文</option><option value="ja">日本語</option></select></label>
-    <button type="button" @click="next" :disabled="busy||!profileValid" class="sdl-primary w-full px-4 py-3 disabled:opacity-50">Continue</button>
+    <p class="text-xs sdl-muted">Legal acceptance recorded. Optional video permission: {{video&&proposal.club?'Requested':'Not requested'}}.</p><button type="button" @click="complete" :disabled="busy||!activationAvailable||!guardian||!correctSelection||!profileValid" class="sdl-primary w-full px-4 py-3 disabled:opacity-50">{{busy?'Verifying…':'Complete and return to Home'}}</button>
    </div>
-   <div v-if="step===4" class="space-y-3"><h3 class="text-lg font-bold">Finish registration</h3><p class="text-sm sdl-muted">Your legal acceptance has already been recorded. Your existing account and linked children are preserved.</p><p class="text-sm">Optional team video permission: {{video&&proposal.club?'Requested':'Not requested'}}</p><button type="button" @click="complete" :disabled="busy||!activationAvailable||!guardian||!correctSelection||!profileValid" class="sdl-primary w-full px-4 py-3 disabled:opacity-50">{{busy?'Verifying…':'Complete and return to Home'}}</button><p v-if="!activationAvailable" class="text-xs sdl-muted">Registration is on hold pending release approval.</p></div>
    <button v-if="step>1" type="button" @click="back" :disabled="busy" class="sdl-secondary px-4 py-2 text-sm">Back</button>
   </template>
   <p v-if="error" role="alert" class="text-sm text-rose-200">{{error}}</p>

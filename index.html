@@ -142,6 +142,7 @@
       </section>
 
       <section v-if="activeTab==='home' && workspaceMode==='family' && onboardingVideoResult" class="sdl-panel mb-4 space-y-2 p-4" role="status"><h2 class="font-bold">Video sharing preferences</h2><p class="text-sm">{{onboardingVideoResult.active}} of {{onboardingVideoResult.total}} child permissions reported authorized by the server.</p><p v-if="onboardingVideoResult.review" class="text-sm text-amber-300">Some permissions require review in Video Sharing Settings. Registration is complete; prior withdrawals and objections are respected.</p><button type="button" @click="navigateTab('me')" class="sdl-secondary px-3 py-2 text-sm">Video Sharing Settings</button></section>
+      <account-legal-panel v-if="auth02Available && !authError && accountContext && (activeTab==='home' || activeTab==='me')" :key="authUser.id" :auth="loginController" :service="guardianService"></account-legal-panel>
       <action-center class="mb-4" v-if="activeTab === 'home' && !authError" :items="actionCenterItems" :status="actionCenterStatus" @navigate="openActionCenter" @refresh="reviewQueue.retry"></action-center>
       <coach-home v-if="activeTab === 'home' && workspaceMode === 'coach'"
         :roster="coachRosterDisplay" :authorized-team-count="coachTeamCount" :loading="coachRosterLoading" :error="coachRosterError" @navigate="navigateTab" @open-profile="selectCoachRosterPlayer" @open-video="openAuthorizedPlayerVideos"></coach-home>

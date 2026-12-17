@@ -10,7 +10,7 @@ export const InviteOnboarding={
  <parent-onboarding-wizard v-if="!finished&&registration.accepted.value" :account-email="accountEmail" :proposal="proposal" :privacy-notice="privacyNotice" :activation-available="activationAvailable" :busy="busy" :error="error" @complete="complete" @incorrect="reporting=true"></parent-onboarding-wizard>
  <form v-if="reporting&&proposal?.status==='verified'&&!finished" @submit.prevent="report(reason)" class="sdl-inset space-y-3 p-4"><label class="block text-sm font-bold">What needs correction?<textarea v-model="reason" maxlength="500" required class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 p-3"></textarea></label><button type="submit" :disabled="busy||!reason.trim()" class="sdl-primary px-4 py-3">Submit correction request</button><button type="button" @click="reporting=false;reason=''" class="sdl-secondary ml-2 px-3 py-3">Cancel</button></form>
  <p v-if="notice" role="status" class="text-sm text-emerald-300">{{notice}}</p>
- <button v-if="!finished&&proposal?.status!=='verified'" type="button" @click="load" :disabled="busy" class="sdl-secondary px-4 py-3 text-sm">{{busy?'Checking invitation…':'Refresh invitation'}}</button>
+ <button v-if="!finished&&registration.accepted.value&&proposal?.status!=='verified'" type="button" @click="load" :disabled="busy" class="sdl-secondary px-4 py-3 text-sm">{{busy?'Checking invitation…':'Refresh invitation'}}</button>
  <button type="button" @click="$emit('sign-out')" :disabled="busy" class="sdl-secondary px-4 py-3 text-sm">Sign out</button>
  </section>`
 };

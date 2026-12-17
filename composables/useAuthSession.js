@@ -4,7 +4,7 @@ import { SUBMISSION_FEATURES_ENABLED, supabaseClient } from '../js/config.js';
 import { fetchAccountContext } from '../js/accountContextService.js';
 const { ref, computed } = Vue;
 
-export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = async () => {}, onContextChange = () => {}, onInvitation=()=>{}, onVerifiedInvitationSession=()=>{} } = {}) {
+export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = async () => {}, onContextChange = () => {}, onInvitation=()=>{}, onVerifiedInvitationSession=()=>{},onSignedOut=()=>{} } = {}) {
   const authReady = ref(false);
   const authUser = ref(null);
   let verifiedInvitationUser = null;
@@ -169,6 +169,7 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
     const incomingId = session?.user?.id || null;
     if (event === 'SIGNED_OUT' || !incomingId) {
       // A true sign-out is synchronous so stale private screens disappear now.
+      if(event==='SIGNED_OUT')onSignedOut();
       pendingEventUserId = null;
       actionVersion++;
       authBusy.value = false;
@@ -232,7 +233,7 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
     }
   }
 
-  async function registerEmail(){authNotice.value='Registration requires the approved invitation and legal acceptance flow.';}
+  async function registerEmail(){loginPassword.value='';authNotice.value='Registration requires the approved invitation and legal acceptance flow.';}
 
   const reloadMemberships=async()=>{
     accountContext.value=null;
