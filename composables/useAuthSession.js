@@ -232,17 +232,8 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
     }
   }
 
-  async function registerEmail() {
-    if(disposed||authBusy.value)return;
-    if(!SUBMISSION_FEATURES_ENABLED){authNotice.value='Account registration awaits approved pilot deployment. Existing email sign-in remains available.';return;}
-    const credentials={email:loginEmail.value.trim(),password:loginPassword.value};
-    if(!credentials.email||credentials.password.length<12){authError.value='Enter your invited email and a password of at least 12 characters.';return;}
-    const version=sessionVersion;authBusy.value=true;authError.value='';
-    try{const {error}=await supabaseClient.auth.signUp(credentials);if(error)throw error;
-      if(!disposed&&version===sessionVersion)authNotice.value='Check your email to confirm your account, then sign in and accept the club invitation.';
-    }catch(error){if(!disposed&&version===sessionVersion)authError.value=error.message||'Registration failed';}
-    finally{if(!disposed&&version===sessionVersion){loginPassword.value='';authBusy.value=false;}}
-  }
+  async function registerEmail(){authNotice.value='Registration requires the approved invitation and legal acceptance flow.';}
+
   const reloadMemberships=async()=>{
     accountContext.value=null;
     orgMemberships.value=[];teamMemberships.value=[];guardianLinks.value=[];

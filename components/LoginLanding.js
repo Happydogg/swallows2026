@@ -1,4 +1,5 @@
 // AUTH-01: use the existing auth controller; unsupported providers stay inert.
+import {RegistrationLegalPanel} from './RegistrationLegalPanel.js';
 import { SUBMISSION_FEATURES_ENABLED } from '../js/config.js';
 const words={
  en:{welcome:'Welcome to the team',story:"Follow your child's sporting journey.",description:'Celebrate progress and stay connected with your team.',google:'Continue with Google',email:'Continue with Email',code:'One-time verification code',password:'Sign in with Password',emailLabel:'Email address',passwordLabel:'Password',signin:'Sign in securely',working:'Working securely…',forgot:'Forgot password?',resend:'Resend verification code',unavailable:'Not available yet',language:'Language',invitation:'Invitation',inviteTitle:'Welcome to Sideline Diary',inviteHelp:'Sign in with the email your Team Manager invited. Your child’s details remain private until verification.',ask:'Need an invitation?',askText:'Ask your Team Manager for a private invitation. Public registration is not available.',browser:'If Google sign-in is blocked inside WhatsApp, open this link in Safari or Chrome.',existing:'Already have an account? Sign in with your password.',invalid:'This invitation link is incomplete or invalid. Ask your Team Manager for a new link.',pending:'Invitation received. Sign in to continue. The invitation is not verified yet.',hide:'Hide',show:'Show',reset:'Password reset is not available yet. Contact your Team Manager for assistance.'},
@@ -6,9 +7,9 @@ const words={
  ja:{welcome:'チームへようこそ',story:'お子さまのスポーツの歩みを記録。',description:'成長を祝い、チームとつながりましょう。',google:'Google で続行',email:'メールで続行',code:'ワンタイム確認コード',password:'パスワードでログイン',emailLabel:'メールアドレス',passwordLabel:'パスワード',signin:'安全にログイン',working:'処理中…',forgot:'パスワードをお忘れですか？',resend:'確認コードを再送',unavailable:'準備中',language:'言語',invitation:'招待',inviteTitle:'Sideline Diary へようこそ',inviteHelp:'招待されたメールアドレスでログインしてください。確認前にお子さまの情報は表示されません。',ask:'招待が必要ですか？',askText:'チーム管理者に招待を依頼してください。一般登録はできません。',browser:'WhatsApp 内で Google ログインができない場合は Safari または Chrome で開いてください。',existing:'アカウントをお持ちの場合はパスワードでログイン。',invalid:'招待リンクが無効です。チーム管理者に新しいリンクを依頼してください。',pending:'招待を受け取りました。ログインして続行してください。招待は未確認です。',hide:'非表示',show:'表示',reset:'パスワード再設定は準備中です。チーム管理者にお問い合わせください。'}
 };
 export const LoginLanding={
- name:'LoginLanding',
- props:{controller:{type:Object,required:true},currentLang:{type:String,default:'en'},invitationStatus:{type:String,default:''}},
- emits:['change-language'],
+ name:'LoginLanding',components:{RegistrationLegalPanel},
+ props:{controller:{type:Object,required:true},registration:{type:Object,default:null},currentLang:{type:String,default:'en'},invitationStatus:{type:String,default:''}},
+ emits:['change-language','cancel-invitation'],
  setup(props){
   const revealPassword=Vue.ref(false),showReset=Vue.ref(false);
   const label=key=>(words[props.currentLang]||words.en)[key]||words.en[key]||key;
@@ -34,6 +35,7 @@ export const LoginLanding={
      <h2 class="mt-2 text-2xl font-black">{{ invitationStatus ? label('inviteTitle') : label('welcome') }}</h2>
      <p class="mt-2 text-sm text-slate-400">{{ invitationStatus ? label('inviteHelp') : label('description') }}</p>
      <p v-if="invitationStatus" role="status" class="mt-3 rounded-lg border border-amber-600 bg-amber-950/20 p-3 text-sm text-amber-300">{{ label(invitationStatus==='invalid'?'invalid':'pending') }}</p>
+     <registration-legal-panel v-if="invitationStatus==='received'&&registration" :controller="registration" @cancel="$emit('cancel-invitation')"></registration-legal-panel>
      <div class="mt-5 space-y-2" aria-label="Authentication method">
       <button type="button" disabled class="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-600 px-3 py-3 text-left text-sm font-semibold opacity-65"><span>{{ label('google') }}</span><span class="text-xs font-normal text-slate-400">{{ label('unavailable') }}</span></button>
       <button type="button" disabled class="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-600 px-3 py-3 text-left text-sm font-semibold opacity-65"><span>{{ label('email') }}<small class="block font-normal text-slate-400">{{ label('code') }}</small></span><span class="text-xs font-normal text-slate-400">{{ label('unavailable') }}</span></button>

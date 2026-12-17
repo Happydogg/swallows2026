@@ -53,8 +53,7 @@ import { InviteOnboarding } from '../components/InviteOnboarding.js';
 import {supabaseClient} from './config.js';
 import {createGuardianOnboardingService} from './guardianOnboardingService.js';
 import {useGuardianInvitation} from '../composables/useGuardianInvitation.js';
-import {CONSENT02_RELEASE_ACCEPTED,applyConfirmedVideoIntents} from './onboardingConsent02.js';
-import {createPrivateMediaService} from './privateMediaService.js';
+import {useRegistrationAcceptance} from '../composables/useRegistrationAcceptance.js';
 import { GuardianInvitationCenter, AccountFamilyPanel } from '../components/AuthFamilyPanels.js';
 import { AppHeader } from '../components/AppHeader.js';
 import { TeamOverview } from '../components/TeamOverview.js';
@@ -104,8 +103,8 @@ createApp({
     const pendingInvitation=ref(false);
     const onboardingVideoResult=ref(null);
     const auth = useAuthSession({
-      onInvitation:token=>{initialInvitation=token;invitationEntryStatus.value='received';},
-      onIdentityChange: previous => {if(previous?.userId){initialInvitation='';invitationEntryStatus.value='';}clearSensitiveState();},
+      onInvitation:token=>{initialInvitation=token;registration.begin(token);invitationEntryStatus.value='received';},
+      onIdentityChange: previous => {if(previous?.userId){initialInvitation='';registration.reset();invitationEntryStatus.value='';}clearSensitiveState();},
       onVerifiedInvitationSession:()=>{if(initialInvitation){guardianInvitation.begin(initialInvitation);initialInvitation='';invitationEntryStatus.value='';pendingInvitation.value=true;}},
       onContextChange: () => clearSensitiveState(),
       onAuthenticated: async () => {
@@ -120,7 +119,9 @@ createApp({
       }
     });
     const guardianService=markRaw(createGuardianOnboardingService({client:supabaseClient,captureSession:auth.captureInvitationSession,isCurrentSession:auth.isCurrentInvitationSession}));
-    const guardianInvitation=useGuardianInvitation({auth,service:guardianService,onLinked:async({receipt,intents}={})=>{const before=auth.captureIdentity();pendingInvitation.value=false;await auth.reloadMemberships();const after=auth.captureIdentity();if(before.userId!==after.userId||before.version!==after.version||!auth.isVerifiedGuardian.value||auth.authError.value)return;requestedWorkspace.value='family';activeTab.value='home';await loadWorkspace();if(!auth.isCurrentIdentity(after)||workspaceMode.value!=='family'||!intents?.length)return;const revision=workspaceRevision,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);try{const result=await applyConfirmedVideoIntents({releaseAccepted:CONSENT02_RELEASE_ACCEPTED,auth,service:createPrivateMediaService({auth}),receipt,intents,getPlayers:()=>familyPlayers.value,scopeCurrent:()=>workspaceRevision===revision&&workspaceMode.value==='family'&&mediaOriginAllowed.value,signal:controller.signal});if(auth.isCurrentIdentity(after)&&workspaceRevision===revision)onboardingVideoResult.value=result;}finally{clearTimeout(timer);}}});
+    let redirectStorage;try{redirectStorage=window.sessionStorage;}catch{}
+    const registration=useRegistrationAcceptance({service:guardianService,client:supabaseClient,storage:redirectStorage,origin:window.location.origin});
+    const guardianInvitation=useGuardianInvitation({auth,service:guardianService,registration,onLinked:async({video}={})=>{const before=auth.captureIdentity();pendingInvitation.value=false;await auth.reloadMemberships();const after=auth.captureIdentity();if(before.userId!==after.userId||before.version!==after.version||!auth.isVerifiedGuardian.value||auth.authError.value)return;requestedWorkspace.value='family';activeTab.value='home';await loadWorkspace();if(auth.isCurrentIdentity(after)&&video?.requested)onboardingVideoResult.value=video;}});
     const avatarManager = useAvatarManager({auth, filterRows: rows => {
       const visible = new Set((workspaceMode.value === 'admin' ? managedRoster.rows.value : visibleStagingPlayers.value).map(row => row.id));
       return rows.filter(row => visible.has(row.id));
@@ -315,10 +316,11 @@ createApp({
     const enrollmentAdmin = useEnrollmentAdmin({ auth });
     const pilotWorkspace=usePilotWorkspace({auth,onLinked:async()=>{await auth.reloadMemberships();},onUpdated:()=>{void submissionWorkspace.load();}});
     // Fragments are not sent in HTTP requests. Remove the invitation before any sharing/navigation.
+    if(registration.restore()){initialInvitation=registration.context().token;invitationEntryStatus.value='received';}
     if(window.location?.hash?.startsWith('#guardian-invite=')){
       const token=window.location.hash.slice('#guardian-invite='.length);
       window.history?.replaceState(null,'',window.location.pathname+window.location.search);
-      if(/^[a-f0-9]{64}$/.test(token)){initialInvitation=token;invitationEntryStatus.value='received';}else invitationEntryStatus.value='invalid';
+      if(/^[a-f0-9]{64}$/.test(token)){initialInvitation=token;registration.begin(token);invitationEntryStatus.value='received';}else{registration.reset();initialInvitation='';invitationEntryStatus.value='invalid';}
     }
 
     const emptyPlayerForm = { ...playerFeature.newPlayer.value };
@@ -619,14 +621,14 @@ createApp({
         selectedPlayer.value={...selectedPlayer.value,photo_url:photos[id]};
       }
     });
-    const dismissInvitePrompt = () => {guardianInvitation.reset();pendingInvitation.value=false;};
+    const dismissInvitePrompt = () => {guardianInvitation.reset();registration.reset();initialInvitation='';invitationEntryStatus.value='';pendingInvitation.value=false;};
     const signInAndLoad = () => auth.signIn();
-    const signOutAndClear = () => {initialInvitation='';invitationEntryStatus.value='';return auth.signOut();};
+    const signOutAndClear = () => {initialInvitation='';registration.reset();invitationEntryStatus.value='';return auth.signOut();};
     onMounted(() => auth.initializeAuth());
-    onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();guardianInvitation.reset();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
+    onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();guardianInvitation.reset();registration.reset();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
 
     return {
-      currentLang, t, saveLanguage, loading, isSaving, currentView, overviewTab, activeTab, workspaceMode, familyPlayers, visibleStagingPlayers, coachRosterDisplay, mediaOriginAllowed, statsFamilyCards: submissionWorkspace.cards, navigateTab, changeWorkspace, pendingInvitation, invitationEntryStatus, dismissInvitePrompt, onboardingVideoResult, guardianService, guardianInvitation:markRaw(guardianInvitation), searchQuery,
+      currentLang, t, saveLanguage, loading, isSaving, currentView, overviewTab, activeTab, workspaceMode, familyPlayers, visibleStagingPlayers, coachRosterDisplay, mediaOriginAllowed, statsFamilyCards: submissionWorkspace.cards, navigateTab, changeWorkspace, pendingInvitation, invitationEntryStatus, dismissInvitePrompt, onboardingVideoResult, guardianService, registration:markRaw(registration), guardianInvitation:markRaw(guardianInvitation), searchQuery,
       selectedPlayer, players, sessions, profileHistoryLoading, profileHistoryError, drillVideos, coachRoster, coachRosterLoading, coachRosterError, selectCoachRosterPlayer, openAuthorizedPlayerVideos, openFamilyPlayerProfile, openManagedPlayerProfile, leavePlayerProfile, canEditPlayerPhoto: avatarManager.canEdit, avatarManager,
       formatImgUrl, triggerPrintReport,
       ...auth, signInAndLoad, signOutAndClear,

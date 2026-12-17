@@ -1,4 +1,5 @@
-// SDL-004-AUTH-01 candidate adapter for SDL-UX-003. Not mounted.
+// AUTH-02 candidate: exact PR #31 contracts. No automatic v1 fallback.
+import {CONSENT02_RELEASE_ACCEPTED,readNotice,readReceipt} from './onboardingConsent02.js';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const tokenPattern = /^[0-9a-f]{64}$/;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -17,7 +18,7 @@ const errorFor = error => {
  const status=({'42501':403,PT409:409,PT410:410,PT429:429,PT503:503,'22023':400,PGRST301:401})[code]||503;
  return Object.assign(new Error(({400:'Check the invitation fields or confirmation.',401:'Verify your sign-in again.',403:'Invitation unavailable or access denied.',409:'Invitation changed; refresh or request a new link.',410:'Invitation expired, revoked or requires reissue.',429:'Too many requests; try later.',503:'Onboarding is unavailable.'})[status]),{status,code});
 };
-export function createGuardianOnboardingService({client,captureSession,isCurrentSession}) {
+export function createGuardianOnboardingService({client,captureSession,isCurrentSession,releaseAccepted=CONSENT02_RELEASE_ACCEPTED}) {
  if (!client?.rpc || typeof captureSession!=='function'||typeof isCurrentSession!=='function')throw new Error('Verified session adapter required.');
  async function rpc(name,args,signal) {
   const identity=captureSession();
@@ -29,6 +30,8 @@ export function createGuardianOnboardingService({client,captureSession,isCurrent
   if(error)throw errorFor(error);
   return data;
  }
+ function gate(){if(!releaseAccepted)throw Object.assign(Error('Registration release is on hold.'),{status:503});}
+ async function publicRpc(name,args,signal){gate();if(signal?.aborted)throw new DOMException('Cancelled','AbortError');let request=client.rpc(name,args);if(signal&&typeof request.abortSignal==='function')request=request.abortSignal(signal);const {data,error}=await request;if(signal?.aborted)throw new DOMException('Cancelled','AbortError');if(error)throw errorFor(error);return data;}
  return {
   issue:(team,players,form,signal)=>{
    if(!['parent','guardian'].includes(form.relationship))throw new Error('Choose a relationship.');
@@ -37,13 +40,19 @@ export function createGuardianOnboardingService({client,captureSession,isCurrent
   list:(team,after=null,signal)=>rpc('sdl_auth_onboarding_list',{p_team:id(team),p_limit:50,p_after:after==null?null:id(after)},signal),
   rotate:(invite,revision,signal)=>rpc('sdl_auth_onboarding_rotate',{p_id:id(invite),p_revision:revision},signal),
   revoke:(invite,revision,signal)=>rpc('sdl_auth_onboarding_revoke',{p_id:id(invite),p_revision:revision},signal),
-  preview:(invitation,signal)=>rpc('sdl_auth_onboarding_preview',{p_token:token(invitation)},signal),
-  confirm:(invitation,preview,players,form,signal)=>{
-   if(form.privacy!==true||form.guardian!==true)throw new Error('Confirm the required notice and guardian declaration.');
-   if(!['en','zh-Hant','zh-Hans','ja'].includes(form.language))throw new Error('Choose a supported language.');
-   if(!tokenPattern.test(preview?.notice?.digest??''))throw new Error('Refresh the invitation.');
-   return rpc('sdl_auth_onboarding_confirm',{p_token:token(invitation),p_preview:id(preview.preview_id),p_players:ids(players),p_notice_version:text(preview.notice.version,100),p_notice_digest:preview.notice.digest,p_privacy:true,p_guardian:true,p_name:text(form.name,120),p_language:form.language,p_mobile:mobile(form.mobile)},signal);
+  legalNotice:signal=>publicRpc('sdl_auth_legal_notice',{},signal).then(readNotice),
+  registrationAccept:(invitation,notice,accepted,signal)=>{
+   const n=readNotice(notice);if(!n||accepted!==true)throw Error('Accept the current legal documents.');
+   return publicRpc('sdl_auth_registration_accept',{p_token:token(invitation),p_version:n.version,p_digest:n.digest,p_accept:true},signal).then(v=>{const receipt=readReceipt(v);if(!receipt)throw Error('Invalid registration receipt');return receipt;});
   },
+  preview:(invitation,acceptance,signal)=>{gate();return rpc('sdl_auth_onboarding_preview_v2',{p_token:token(invitation),p_acceptance:token(acceptance)},signal);},
+  confirm:(invitation,acceptance,preview,players,form,signal)=>{
+   gate();if(form.guardian!==true||typeof form.video!=='boolean')throw Error('Explicit guardian and video choices required.');
+   if(!['en','zh-Hant','zh-Hans','ja'].includes(form.language))throw Error('Choose a supported language.');
+   return rpc('sdl_auth_onboarding_confirm_v2',{p_token:token(invitation),p_acceptance:token(acceptance),p_preview:id(preview.preview_id),p_players:ids(players),p_guardian:true,p_name:text(form.name,120),p_language:form.language,p_mobile:mobile(form.mobile),p_video:form.video},signal);
+  },
+  accountLegalStatus:signal=>{gate();return rpc('sdl_auth_account_legal_status',{},signal);},
+  accountLegalAccept:(notice,accepted,signal)=>{gate();const n=readNotice(notice);if(!n||accepted!==true)throw Error('Accept the current legal documents.');return rpc('sdl_auth_account_legal_accept',{p_version:n.version,p_digest:n.digest,p_accept:true},signal);},
   report:(invitation,preview,reason,signal)=>rpc('sdl_auth_onboarding_report',{p_token:token(invitation),p_preview:id(preview.preview_id),p_reason:text(reason,500)},signal),
   guardianStatus:(team,player,signal)=>rpc('sdl_auth_guardian_status',{p_team:id(team),p_player:id(player)},signal),
   requestReview:(team,player,guardian,reason,signal)=>rpc('sdl_auth_request_guardian_review',{p_team:id(team),p_player:id(player),p_guardian:id(guardian),p_reason:text(reason,500)},signal)
