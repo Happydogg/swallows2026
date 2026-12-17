@@ -157,7 +157,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_list(p_team uuid,p_limit integer DEFAULT 50,p_after uuid DEFAULT NULL)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE result jsonb; org uuid;
 BEGIN
  IF NOT sdl_rbac_v5.onboarding_staff(p_team) THEN RAISE EXCEPTION 'Team access denied' USING ERRCODE='42501'; END IF;
@@ -174,7 +174,7 @@ BEGIN
  SELECT organization_id INTO org FROM public.teams WHERE id=p_team;
  PERFORM public.sdl_004_pilot_audit(NULL,org,'onboarding_invitation_list_read',NULL,jsonb_build_object('count',jsonb_array_length(result)));
  RETURN result;
-END $;
+END $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_rotate(p_id uuid,p_revision integer)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -278,12 +278,12 @@ REVOKE ALL ON FUNCTION public.sdl_auth_onboarding_issue(uuid,uuid[],text,text,te
 GRANT EXECUTE ON FUNCTION public.sdl_auth_onboarding_issue(uuid,uuid[],text,text,text,text),public.sdl_auth_onboarding_list(uuid,integer,uuid),public.sdl_auth_onboarding_rotate(uuid,integer),public.sdl_auth_onboarding_revoke(uuid,integer),public.sdl_auth_onboarding_preview(text),public.sdl_auth_onboarding_confirm(text,uuid,uuid[],text,text,boolean,boolean,text,text,text),public.sdl_auth_onboarding_report(text,uuid,text) TO authenticated;
 -- Existing current-team roster remains the eligibility authority.
 CREATE FUNCTION sdl_rbac_v5.onboarding_staff_player(p_team uuid,p_player uuid) RETURNS boolean
-LANGUAGE sql STABLE SET search_path='' AS $
+LANGUAGE sql STABLE SET search_path='' AS $$
  SELECT sdl_rbac_v5.onboarding_staff(p_team) AND public.sdl_004_pilot_can_invite(p_player) AND EXISTS(
  SELECT 1 FROM public.player_team_memberships pm JOIN public.teams t ON t.id=pm.team_id AND t.organization_id=pm.organization_id
  JOIN public.players p ON p.id=pm.player_id AND p.organization_id=t.organization_id
  WHERE pm.team_id=p_team AND pm.player_id=p_player AND pm.status='active' AND pm.end_date IS NULL AND pm.start_date<=CURRENT_DATE);
-$;
+$$;
 CREATE TABLE sdl_rbac_v5.onboarding_review_requests(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  team_id uuid NOT NULL REFERENCES public.teams(id),player_id uuid NOT NULL REFERENCES public.players(id),
@@ -294,7 +294,7 @@ CREATE TABLE sdl_rbac_v5.onboarding_review_requests(
 ALTER TABLE sdl_rbac_v5.onboarding_review_requests ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE sdl_rbac_v5.onboarding_review_requests FROM PUBLIC,anon,authenticated,service_role,supabase_auth_admin;
 CREATE FUNCTION public.sdl_auth_guardian_status(p_team uuid,p_player uuid)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE result jsonb; org uuid;
 BEGIN
  IF NOT sdl_rbac_v5.onboarding_staff_player(p_team,p_player) THEN RAISE EXCEPTION 'Player scope denied' USING ERRCODE='42501'; END IF;
@@ -303,9 +303,9 @@ BEGIN
  FROM public.players p JOIN public.athlete_guardians ag ON ag.athlete_id=p.athlete_id JOIN public.profiles pr ON pr.id=ag.user_id WHERE p.id=p_player;
  PERFORM public.sdl_004_pilot_audit(p_player,org,'onboarding_guardian_status_read',NULL,jsonb_build_object('count',jsonb_array_length(result)));
  RETURN result;
-END $;
+END $$;
 CREATE FUNCTION public.sdl_auth_request_guardian_review(p_team uuid,p_player uuid,p_guardian uuid,p_reason text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE rid uuid; org uuid;
 BEGIN
  IF NOT sdl_rbac_v5.onboarding_staff_player(p_team,p_player) OR NOT EXISTS(SELECT 1 FROM public.players p JOIN public.athlete_guardians ag ON ag.athlete_id=p.athlete_id WHERE p.id=p_player AND ag.user_id=p_guardian) THEN RAISE EXCEPTION 'Association access denied' USING ERRCODE='42501'; END IF;
@@ -314,7 +314,7 @@ BEGIN
  INSERT INTO sdl_rbac_v5.onboarding_review_requests(team_id,player_id,guardian_id,requested_by,reason) VALUES(p_team,p_player,p_guardian,auth.uid(),btrim(p_reason)) RETURNING id INTO rid;
  PERFORM public.sdl_004_pilot_audit(p_player,org,'onboarding_association_review_requested',rid,'{}');
  RETURN jsonb_build_object('id',rid,'status','needs_review');
-END $;
+END $$;
 REVOKE ALL ON FUNCTION sdl_rbac_v5.onboarding_staff_player(uuid,uuid),public.sdl_auth_guardian_status(uuid,uuid),public.sdl_auth_request_guardian_review(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role,supabase_auth_admin;
 GRANT EXECUTE ON FUNCTION public.sdl_auth_guardian_status(uuid,uuid),public.sdl_auth_request_guardian_review(uuid,uuid,uuid,text) TO authenticated;
 
