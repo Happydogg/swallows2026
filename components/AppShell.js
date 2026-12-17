@@ -47,10 +47,9 @@ export const AppShell = {
   },
   template: `
     <div class="sdl-shell min-h-screen text-slate-100 md:flex md:gap-5">
-      <aside class="hidden md:sticky md:top-4 md:z-30 md:flex md:h-[calc(100vh-2rem)] md:max-h-[calc(100dvh-2rem)] md:w-48 lg:w-56 md:shrink-0 md:self-start md:flex-col md:overflow-y-auto md:overscroll-contain md:rounded-2xl md:border md:border-slate-700/70 md:bg-slate-950/95 md:p-4 no-print" aria-label="App navigation">
-        <div class="flex items-center gap-3 border-b border-slate-700/70 px-2 pb-6 pt-2">
-          <img src="./logo.png" alt="" class="h-11 w-11 rounded-xl object-contain">
-          <div class="text-sm font-black leading-tight tracking-wider">SWALLOWS<br><span class="text-cyan-400">DATALAB</span></div>
+      <aside class="sd-chrome sd-sidebar hidden md:sticky md:top-4 md:z-30 md:flex md:h-[calc(100vh-2rem)] md:max-h-[calc(100dvh-2rem)] md:w-48 lg:w-56 md:shrink-0 md:self-start md:flex-col md:overflow-y-auto md:overscroll-contain md:rounded-2xl md:border md:border-slate-700/70 md:bg-slate-950/95 md:p-4 no-print" aria-label="App navigation">
+        <div class="sd-chrome-divider flex items-center border-b border-slate-700/70 px-1 pb-5 pt-2">
+          <picture class="sd-brand-sidebar"><source media="(prefers-color-scheme: dark)" srcset="./assets/brand/horizontal-dark.svg"><img src="./assets/brand/horizontal-light.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
         </div>
         <p class="mb-3 mt-7 px-3 text-xs font-semibold uppercase tracking-widest text-slate-500">Workspace</p>
         <nav class="space-y-2" aria-label="Primary navigation">
@@ -70,11 +69,11 @@ export const AppShell = {
       </aside>
 
       <div class="min-w-0 flex-1 pb-24 md:pb-5">
-        <header class="mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-700/70 bg-slate-950/80 px-3 py-3 sm:px-4 no-print">
-          <div class="flex min-w-0 items-center gap-3">
-            <img src="./logo.png" alt="" class="h-9 w-9 rounded-lg object-contain md:hidden"/>
-            <div class="min-w-0">
-              <p class="truncate text-xs font-black tracking-widest text-white md:text-sm">SWALLOWS <span class="text-cyan-400">DATALAB</span></p>
+        <header class="sd-chrome sd-header mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-700/70 bg-slate-950/80 px-3 py-3 sm:px-4 no-print">
+          <div class="flex min-w-0 flex-1 items-center">
+            <div class="min-w-0 w-full">
+              <picture class="sd-brand-header md:hidden"><source media="(prefers-color-scheme: dark)" srcset="./assets/brand/horizontal-dark.svg"><img src="./assets/brand/horizontal-light.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
+              <p class="hidden font-bold md:block sd-header-title">Sideline Diary</p>
               <p class="text-xs text-slate-400">{{ displayOptions.find(option=>option.id===mode)?.label || 'My account' }} · {{ destinations.find(item=>item.id===activeTab)?.text || 'Home' }}</p>
             </div>
           </div>
@@ -82,7 +81,7 @@ export const AppShell = {
             <label v-if="displayOptions.length > 1" class="text-xs text-slate-300">
               <span class="sr-only">Workspace mode</span>
               <select :value="mode" @change="$emit('mode-change',$event.target.value)"
-                class="max-w-36 rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-xs font-semibold text-white">
+                class="sd-workspace-select max-w-36 rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-xs font-semibold text-white">
                 <option v-for="option in displayOptions" :key="option.id" :value="option.id">{{ option.label }}</option>
               </select>
             </label>
@@ -96,7 +95,7 @@ export const AppShell = {
       </div>
 
       <nav aria-label="Mobile primary navigation"
-        class="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-slate-700 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-lg md:hidden no-print">
+        class="sd-chrome sd-bottom-nav fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-slate-700 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-lg md:hidden no-print">
         <button v-for="item in destinations" :key="item.id" type="button" @click="$emit('navigate',item.id)"
           :aria-current="activeTab===item.id ? 'page' : undefined"
           :class="activeTab===item.id ? 'bg-blue-950/70 text-cyan-200' : 'text-slate-400'"

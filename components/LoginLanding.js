@@ -29,8 +29,8 @@ export const LoginLanding = {
     };
   },
   template: `
-    <section aria-label="Swallows DataLab invitation-only sign in"
-      class="relative isolate overflow-hidden rounded-3xl border border-blue-400/30 bg-slate-950 text-white shadow-2xl no-print">
+    <section aria-label="Sideline Diary invitation-only sign in"
+      class="sd-login relative isolate overflow-hidden rounded-3xl border border-blue-400/30 bg-slate-950 text-white shadow-2xl no-print">
       <div class="pointer-events-none absolute -left-32 -top-32 h-80 w-80 rounded-full bg-blue-600/20 blur-3xl" aria-hidden="true"></div>
       <div class="pointer-events-none absolute -bottom-32 right-10 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl" aria-hidden="true"></div>
       <div class="relative grid grid-cols-1 lg:grid-cols-12">
@@ -38,8 +38,7 @@ export const LoginLanding = {
         <div class="order-2 border-t border-slate-700/70 px-5 py-6 sm:px-8 lg:order-1 lg:col-span-7 lg:border-r lg:border-t-0 lg:p-10">
           <div class="hidden items-center justify-between lg:flex">
             <div class="flex items-center gap-3">
-              <img src="./logo.png" class="h-12 w-12 object-contain" alt="" />
-              <div class="text-lg font-black leading-5">SWALLOWS<br><span class="text-cyan-400">DATALAB</span></div>
+              <picture class="sd-brand-story"><img src="./assets/brand/horizontal-dark.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
             </div>
             <span class="rounded-full border border-emerald-400/60 px-3 py-1 text-xs font-bold text-emerald-300">INVITE ONLY</span>
           </div>
@@ -77,15 +76,14 @@ export const LoginLanding = {
           <p class="mt-6 text-xs text-slate-400">Private team access. Your available information depends on verified membership and permissions.</p>
         </div>
 
-        <div class="order-1 px-5 py-6 sm:px-8 lg:order-2 lg:col-span-5 lg:flex lg:flex-col lg:justify-center lg:p-9">
-          <div class="mb-5 flex items-center justify-between lg:hidden">
-            <div class="flex items-center gap-2">
-              <img src="./logo.png" alt="" class="h-10 w-10 object-contain"/>
-              <span class="text-sm font-black">SWALLOWS <span class="text-cyan-400">DATALAB</span></span>
+        <div class="sd-login-form order-1 px-5 py-6 sm:px-8 lg:order-2 lg:col-span-5 lg:flex lg:flex-col lg:justify-center lg:p-9">
+          <div class="mb-5 flex items-center justify-between gap-2 lg:hidden">
+            <div class="min-w-0 flex-1">
+              <picture class="sd-brand-login"><source media="(prefers-color-scheme: dark)" srcset="./assets/brand/horizontal-dark.svg"><img src="./assets/brand/horizontal-light.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
             </div>
             <span class="rounded-full border border-emerald-400/60 px-2 py-1 text-xs font-semibold text-emerald-300">Private beta</span>
           </div>
-          <div class="rounded-2xl border border-slate-600/70 bg-slate-900/80 p-4 shadow-xl sm:p-6">
+          <div class="sd-login-card rounded-2xl border border-slate-600/70 bg-slate-900/80 p-4 shadow-xl sm:p-6">
             <p class="text-xs font-bold uppercase tracking-widest text-cyan-300">Club access</p>
             <h2 class="mt-1 text-2xl font-bold">{{ registering ? 'Create an account' : 'Welcome to the team' }}</h2>
             <p class="mt-2 text-sm text-slate-400">

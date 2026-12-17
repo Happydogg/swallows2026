@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SWALLOWS DATALAB</title>
-  <link rel="icon" type="image/png" href="./logo.png">
+  <title>Sideline Diary</title>
+  <meta name="application-name" content="Sideline Diary">
+  <meta name="description" content="Follow athlete development, team performance and sporting memories.">
+  <link rel="icon" type="image/svg+xml" href="./assets/brand/app-icon.svg">
+  <link rel="stylesheet" href="./assets/brand/shell.css">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
   <!-- Supabase Official Client Library -->
@@ -143,7 +146,7 @@
       <managed-roster v-else-if="activeTab === 'home' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :home="true"
         @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster" @open-profile="openManagedPlayerProfile" @navigate="navigateTab"></managed-roster>
       <section v-else-if="activeTab === 'home'" class="rounded-2xl border border-slate-700 bg-slate-800 p-6" aria-label="Account home">
-        <h1 class="text-2xl font-black">Welcome to Swallows DataLab</h1>
+        <h1 class="text-2xl font-black">Welcome to Sideline Diary</h1>
         <p class="mt-2 text-sm text-slate-300">Your membership and permissions determine which team, family and administrative tools are available.</p>
         <button type="button" @click="navigateTab('me')" class="mt-4 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold">Open account workspace</button>
       </section>

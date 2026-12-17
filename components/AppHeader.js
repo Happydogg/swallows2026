@@ -12,8 +12,7 @@ export const AppHeader = {
 <header class="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-800 pb-4 mb-6 gap-4 no-print">
   <div>
     <h1 class="text-2xl font-black tracking-tight text-white flex items-center gap-2.5">
-      <img src="./logo.png" alt="Swallows Logo" class="w-8 h-8 rounded-lg shadow-sm object-contain border border-slate-700 bg-slate-950">
-      <span>SWALLOWS <span class="text-emerald-400">DATALAB</span></span>
+      <img src="./assets/brand/horizontal-dark.svg" alt="Sideline Diary" width="535" height="120" style="width:190px;max-width:100%;height:auto">
     </h1>
     <p class="text-sm text-slate-400 mt-0.5">
       {{ t('cloudSynced') }} • 

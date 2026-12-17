@@ -15,7 +15,7 @@ export const VideoPlayerHero = {
     <div class="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-slate-950/90 to-transparent" aria-hidden="true"></div>
     <span v-if="player.photo_url && player.photo_url.startsWith('/assets/demo-players/') && !photoFailed" class="absolute bottom-2 right-2 z-10 rounded bg-slate-950/85 px-2 py-1 text-[10px] font-bold text-amber-200">Fictional demo portrait</span>
     <div class="relative flex min-h-[inherit] w-[55%] flex-col justify-center gap-2 px-4 py-5 sm:px-6">
-      <p class="text-[10px] font-black uppercase tracking-widest text-cyan-200">Swallows DataLab</p><p class="text-4xl font-black leading-none text-white sm:text-5xl">#{{player.jersey||'–'}}</p>
+      <p class="text-[10px] font-black uppercase tracking-widest text-cyan-200">Sideline Diary</p><p class="text-4xl font-black leading-none text-white sm:text-5xl">#{{player.jersey||'–'}}</p>
       <h2 class="break-words text-xl font-black leading-tight text-white sm:text-3xl">{{player.preferred_name || 'Player'}}</h2>
       <p v-if="player.team_name" class="text-xs font-semibold text-slate-200 sm:text-sm">{{player.team_name}}</p>
       <div v-if="player.position" class="flex flex-wrap gap-1"><span v-for="pos in splitPositions(player.position)" :key="pos" class="rounded-full border border-cyan-400/50 bg-blue-950/70 px-2 py-1 text-xs font-bold text-cyan-100">{{pos}}</span></div>

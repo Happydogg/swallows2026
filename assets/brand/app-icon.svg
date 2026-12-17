@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Sideline Diary"><rect width="512" height="512" rx="100" fill="#ffffff"/><svg x="42" y="32" width="428" height="449" viewBox="330 220 600 630">
+  <path fill="#073456" d="M406 342C406 286 451 243 504 243L799 240C863 240 913 286 913 348V656C913 719 868 766 803 766H510C450 766 406 721 406 658Z"/>
+  <path fill="#fff" d="M466 344C466 307 493 280 528 280L799 277C839 277 871 308 871 348V503C725 520 577 571 466 638Z"/>
+  <g fill="none" stroke="#8ba5b7" stroke-width="27" stroke-linecap="round"><path d="M523 390L672 370"/><path d="M523 460L666 440"/></g>
+  <g fill="none" stroke="#bf4138" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="13" d="M755 519C707 431 754 347 838 293"/><path stroke-width="13" d="M794 293L827 300L833 319M757 324L790 325L802 346M733 364L763 357L781 382M718 408L745 397L764 411M714 455L736 438L757 451M724 503L741 480L765 491"/></g>
+  <path fill="#fff" d="M450 694C553 609 730 551 913 524V544C736 567 572 633 469 721Z"/>
+  <path fill="#418b31" d="M469 721C578 629 739 568 913 540V653C913 717 868 766 803 766H525C503 765 481 746 469 721Z"/>
+  <path fill="#fff" d="M558 743C664 671 749 627 846 584L871 585L749 657L820 659Q828 659 822 667L813 676Q810 679 802 679L716 677L613 743Z"/>
+  <g fill="#073456" stroke="#fff" stroke-width="13"><rect x="340" y="349" width="133" height="67" rx="33.5"/><rect x="340" y="464" width="133" height="67" rx="33.5"/><rect x="340" y="578" width="133" height="67" rx="33.5"/></g>
+  <path fill="#ffb82d" d="M508 742H607V824Q607 837 594 829L558 806L521 831Q508 838 508 823Z"/>
+</svg></svg>
