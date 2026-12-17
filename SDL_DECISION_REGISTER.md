@@ -2,6 +2,23 @@
 
 **Updated:** 2026-11-29 (working mirror; unresolved canonical IDs). Reconcile with original decisions and external SDL Master Directory; this is not a replacement for historical evidence.
 
+## Sideline Diary brand and environment decisions (17 December 2026)
+
+Temporary markers, not canonical SDL-D IDs:
+
+- `BRAND17-A`: Sideline Diary approved working public brand; SDL internal; Swallows founding team; Chinese name provisional. Visual scope owner accepted, staging deployment reported. No trademark clearance implied.
+- `BRAND17-B`: Light navy/green/neutral design, original dark appearance, automatic device/browser preference. Owner accepted.
+- `BRAND17-C`: UX Live experimentation; staging accepted baseline; shared Supabase requires separate backend approval. Owner-approved release policy; promote only after acceptance and explicit approval.
+- `AUTH17-A`: Hong Kong onboarding P0: Google + email OTP, existing password retained, manager invitations, verified recipient and family confirmation, optional unverified phone, separate media consent. WeChat later and SMS deferred. Proposed implementation contract to reconcile with actual RBAC; no production authorization.
+
+**Evidence:** [owner acceptance](https://github.com/Happydogg/swallows2026/issues/19#issuecomment-7803595685), [staging promotion](https://github.com/Happydogg/swallows2026/issues/19#issuecomment-7803735652), [targeted CI](https://github.com/Happydogg/swallows2026/actions/runs/50011833970). Handoff and GitHub release records agree; this coordination review did not independently retest Cloudflare or authenticated staging workflows. Accepted source `c8148ae469881185cd1d0b94af69675fc3040f85`; reported staging deployment `9c2e95cb-aee7-4653-a1e6-89ffdf900cb1`, UX Live `61e08cb4-4caf-492b-9b76-be21bc26fa7b`, Worker `f4784d08-9a5d-45b4-9991-07488208e3e8` unchanged. Prior staging rollback `d9a26738-5973-47fa-a385-e1097f5c5b74` at `55278f2f5419d721a949ee90e0b3f932ad2c291e` retained per handoff. Production not authorized.
+
+Five inherited failures remain open: restored/refreshed parent sessions (SDL-004A), legacy coach loader/safe roster RPC (SDL-004), failed membership lookup (SDL-004B), dual-role coach/guardian statistics separation (SDL-004B + stats), MP4 selection expectations (SDL-005). Proposed owners pending canonical directory reconciliation. Full suite reported 427 pass/5 fail baseline and 429 pass/5 fail consolidated rebrand; not repeated after final Videos styling fix; targeted suites rerun. Do not classify inherited failures as harmless.
+
+Next owner-directed P0 sprint: SDL-004 leads Google OAuth, email OTP, preserved password login, scoped manager invitations and guardian association, consent and existing-account linking; SDL-UX-003 leads branded login, invitation center, parent confirmation wizard and Me/family UI. Email-first Hong Kong pilot; optional unverified phone collection; WeChat later; SMS deferred. UX Live-only frontend promotion authorized with focused checks; no backend hosted privilege expansion or real-family activation without separate approval. Use accepted baseline or verified descendant; preserve Home v1.1 and separate video/science work. Essential negative authorization, wrong-recipient/replay and session checks cannot be waived.
+
+---
+
 ## Home v1.1 owner direction: pending canonical decision IDs (29 November 2026)
 
 **Status:** Owner-agreed product direction, **not technical implementation/deployment approval**. Record the decisions with **temporary local markers** here to avoid assigning an unverified `SDL-D-*` identifier while the dated ID collisions and independent Master Directory reconciliation remain open. Original numbered decisions below stay unchanged.
