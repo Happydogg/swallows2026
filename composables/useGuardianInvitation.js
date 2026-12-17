@@ -20,7 +20,7 @@ export function useGuardianInvitation({auth,service,onLinked=async()=>{}}){
   const n=++epoch,c=new AbortController();abort=c;busy.value=true;error.value='';notice.value='';
   const current=()=>n===epoch&&valid()&&!c.signal.aborted;
   const timer=setTimeout(()=>c.abort(),15000);
-  try{const result=await work(c.signal);if(!current())return false;await apply(result,current);return true;}
+  try{const result=await work(c.signal);if(!current()){if(n===epoch&&valid()&&c.signal.aborted){clearPreview();error.value='Request timed out. Refresh the invitation before retrying.';}return false;}await apply(result,current);return true;}
   catch(e){if(n===epoch&&valid()){clearPreview();const status=e.status;proposal.value={status:status===410?'expired':status===409?'changed':status===403?'invalid':status===503?'notice_unavailable':'pending'};error.value=status===503?'The approved privacy notice or onboarding service is not available. No association was activated.':status===409?'Invitation changed or was already used. Refresh the invitation before continuing.':status===403?'Invitation unavailable for this account. Verify the invited email.':status===410?'Invitation expired, revoked or requires reissue. Contact your Team Manager.':status===429?'Too many requests. Try again later.':'The request could not be confirmed. Refresh the invitation before retrying.';}return false;}
   finally{clearTimeout(timer);if(n===epoch){busy.value=false;abort=null;}}
  }
