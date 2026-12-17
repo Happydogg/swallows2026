@@ -2,6 +2,22 @@
 
 **As of:** 2026-11-29 (latest overlay; earlier dated checkpoints preserved). **Scope:** Current GitHub branch and independently checked staging services; not a production readiness certificate.
 
+## Current roadmap overlay | 17 December 2026
+
+BRAND-01 visual scope closed (owner accepted, staging deployment reported). Sideline Diary public brand; SDL internal. Both frontend environments reported at identical accepted baseline. 
+
+**Evidence:** [owner acceptance](https://github.com/Happydogg/swallows2026/issues/19#issuecomment-7803595685), [staging promotion](https://github.com/Happydogg/swallows2026/issues/19#issuecomment-7803735652), [targeted CI](https://github.com/Happydogg/swallows2026/actions/runs/50011833970). Handoff and GitHub release records agree; this coordination review did not independently retest Cloudflare or authenticated staging workflows. Accepted source `c8148ae469881185cd1d0b94af69675fc3040f85`; reported staging deployment `9c2e95cb-aee7-4653-a1e6-89ffdf900cb1`, UX Live `61e08cb4-4caf-492b-9b76-be21bc26fa7b`, Worker `f4784d08-9a5d-45b4-9991-07488208e3e8` unchanged. Prior staging rollback `d9a26738-5973-47fa-a385-e1097f5c5b74` at `55278f2f5419d721a949ee90e0b3f932ad2c291e` retained per handoff. Production not authorized.
+
+**P0:** Next owner-directed P0 sprint: SDL-004 leads Google OAuth, email OTP, preserved password login, scoped manager invitations and guardian association, consent and existing-account linking; SDL-UX-003 leads branded login, invitation center, parent confirmation wizard and Me/family UI. Email-first Hong Kong pilot; optional unverified phone collection; WeChat later; SMS deferred. UX Live-only frontend promotion authorized with focused checks; no backend hosted privilege expansion or real-family activation without separate approval. Use accepted baseline or verified descendant; preserve Home v1.1 and separate video/science work. Essential negative authorization, wrong-recipient/replay and session checks cannot be waived.
+
+**P0/P1 inherited regression triage:** Five inherited failures remain open: restored/refreshed parent sessions (SDL-004A), legacy coach loader/safe roster RPC (SDL-004), failed membership lookup (SDL-004B), dual-role coach/guardian statistics separation (SDL-004B + stats), MP4 selection expectations (SDL-005). Proposed owners pending canonical directory reconciliation. Full suite reported 427 pass/5 fail baseline and 429 pass/5 fail consolidated rebrand; not repeated after final Videos styling fix; targeted suites rerun. Do not classify inherited failures as harmless.
+
+**P1:** Resume Home v1.1 design and Google Calendar/Chouseisan feasibility in parallel where resources permit. **P2:** GameChanger discovery. VisionSpeed and AI Coach remain independent initiatives. No claim of implementation or deployment from rebrand.
+
+**Release policy:** UX Live frontend experimentation, staging stable owner-accepted baseline; shared Supabase; no experimental backend changes by frontend workstream. Separate staging promotion approval. PR #29/#30 reconciliation pending, no remerge. Independent Master Directory reconciliation remains pending.
+
+---
+
 ## Current SDL-000 Home v1.1 roadmap overlay (29 November 2026)
 
 **Owner-agreed product direction, not yet technical/production authorization.** This new dated overlay supersedes any older generic "freeze all feature expansion" **only for the specifically agreed Home v1.1 planning/discovery**; preserve old milestones as historical records and continue existing media, official stats and scientific release safeguards.
