@@ -50,6 +50,7 @@ import { AvatarManager } from '../components/AvatarManager.js';
 import { useAvatarManager } from '../composables/useAvatarManager.js';
 import { publicAvatarOrFallback } from './avatarService.js';
 import { InviteOnboarding } from '../components/InviteOnboarding.js';
+import { GuardianInvitationCenter, AccountFamilyPanel } from '../components/AuthFamilyPanels.js';
 import { AppHeader } from '../components/AppHeader.js';
 import { TeamOverview } from '../components/TeamOverview.js';
 import { CoachTeamRoster } from '../components/CoachTeamRoster.js';
@@ -63,7 +64,7 @@ const { createApp, ref, onMounted, onUnmounted, markRaw, computed } = Vue;
 
 createApp({
   components: {
-    PilotWorkspace, PerformanceInbox, LoginLanding, AppShell, CoachHome, ParentHome, StatsHub, AuthorizedStatsBoard, StagingDataBrowser, AvatarManager, InviteOnboarding, AppHeader, TeamOverview, CoachTeamRoster, PlayerFormModal, PlayerProfile, PrivateMediaPanel, MediaConsentPanel, MediaPublicationPanel, ClubhouseMediaPanel, SubmissionWorkspace, ClubEnrollmentAdmin,
+    PilotWorkspace, PerformanceInbox, LoginLanding, AppShell, CoachHome, ParentHome, StatsHub, AuthorizedStatsBoard, StagingDataBrowser, AvatarManager, InviteOnboarding, GuardianInvitationCenter, AccountFamilyPanel, AppHeader, TeamOverview, CoachTeamRoster, PlayerFormModal, PlayerProfile, PrivateMediaPanel, MediaConsentPanel, MediaPublicationPanel, ClubhouseMediaPanel, SubmissionWorkspace, ClubEnrollmentAdmin,
     SessionFormModal, UploadVideoModal, ArAnalyzerModal, ManagedRoster, PerformanceWorkspace, ActionCenter, VideoReviewInbox, VideoLibrary, CoachBatchUpload
   },
   setup() {
@@ -94,10 +95,11 @@ createApp({
     let workspaceRevision = 0;
 
     let initialInvitation='';
+    const invitationEntryStatus=ref('');
     const pendingInvitation=ref(false);
     const auth = useAuthSession({
-      onInvitation:token=>{initialInvitation=token;},
-      onIdentityChange: previous => {if(previous?.userId)initialInvitation='';clearSensitiveState();},
+      onInvitation:token=>{initialInvitation=token;invitationEntryStatus.value='received';},
+      onIdentityChange: previous => {if(previous?.userId){initialInvitation='';invitationEntryStatus.value='';}clearSensitiveState();},
       onContextChange: () => clearSensitiveState(),
       onAuthenticated: async () => {
         const identity = auth.captureIdentity();
@@ -107,7 +109,7 @@ createApp({
         }
         void arAnalyzer.initPoseTracker();
         await loadWorkspace();
-        if(initialInvitation && auth.isCurrentIdentity(identity)){pilotWorkspace.redemptionToken.value=initialInvitation;pendingInvitation.value=true;initialInvitation='';}
+        if(initialInvitation && auth.isCurrentIdentity(identity)){pilotWorkspace.redemptionToken.value=initialInvitation;pendingInvitation.value=true;initialInvitation='';invitationEntryStatus.value='';}
       }
     });
     const avatarManager = useAvatarManager({auth, filterRows: rows => {
@@ -307,7 +309,7 @@ createApp({
     if(window.location?.hash?.startsWith('#guardian-invite=')){
       const token=window.location.hash.slice('#guardian-invite='.length);
       window.history?.replaceState(null,'',window.location.pathname+window.location.search);
-      if(/^[a-f0-9]{64}$/.test(token))initialInvitation=token;
+      if(/^[a-f0-9]{64}$/.test(token)){initialInvitation=token;invitationEntryStatus.value='received';}else invitationEntryStatus.value='invalid';
     }
 
     const emptyPlayerForm = { ...playerFeature.newPlayer.value };
@@ -607,12 +609,12 @@ createApp({
     });
     const dismissInvitePrompt = () => {pendingInvitation.value=false;};
     const signInAndLoad = () => auth.signIn();
-    const signOutAndClear = () => {initialInvitation='';return auth.signOut();};
+    const signOutAndClear = () => {initialInvitation='';invitationEntryStatus.value='';return auth.signOut();};
     onMounted(() => auth.initializeAuth());
     onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
 
     return {
-      currentLang, t, saveLanguage, loading, isSaving, currentView, overviewTab, activeTab, workspaceMode, familyPlayers, visibleStagingPlayers, coachRosterDisplay, mediaOriginAllowed, statsFamilyCards: submissionWorkspace.cards, navigateTab, changeWorkspace, pendingInvitation, dismissInvitePrompt, searchQuery,
+      currentLang, t, saveLanguage, loading, isSaving, currentView, overviewTab, activeTab, workspaceMode, familyPlayers, visibleStagingPlayers, coachRosterDisplay, mediaOriginAllowed, statsFamilyCards: submissionWorkspace.cards, navigateTab, changeWorkspace, pendingInvitation, invitationEntryStatus, dismissInvitePrompt, searchQuery,
       selectedPlayer, players, sessions, profileHistoryLoading, profileHistoryError, drillVideos, coachRoster, coachRosterLoading, coachRosterError, selectCoachRosterPlayer, openAuthorizedPlayerVideos, openFamilyPlayerProfile, openManagedPlayerProfile, leavePlayerProfile, canEditPlayerPhoto: avatarManager.canEdit, avatarManager,
       formatImgUrl, triggerPrintReport,
       ...auth, signInAndLoad, signOutAndClear,

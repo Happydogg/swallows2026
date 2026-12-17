@@ -262,7 +262,7 @@ test('Vue 3 compiler and renderer preserve shell, private media, player and anal
   await Vue.nextTick(); assert.match(flatten(host), /Back to Profile/);
   await h.app.signOutAndClear(); await Vue.nextTick();
   assert.doesNotMatch(flatten(host), /Synthetic Player|Play privately|Back to Profile|case-123|Admin athlete|Own family visible marker|Scoped staff/);
-  // Verify the redesigned login preserves all staging authentication methods.
+  // AUTH-01: existing password and invitation controller remain; unsupported providers are not active.
   assert.match(flatten(host), /Welcome to the team/);
   assert.match(flatten(host), /Invitation/);
   h.app.setAuthMethod('phone'); await Vue.nextTick();

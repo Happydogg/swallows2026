@@ -129,3 +129,11 @@
   main.sd-content .sd-analyzer .bg-amber-500 { background:#286c29; color:#fff; }
   main.sd-content .sd-analyzer .bg-amber-500:not(:disabled):hover { background:#073456; color:#fff; }
 }
+
+/* AUTH-01: invitation-only sign-in, consistent with the accepted automatic theme. */
+@media screen and (prefers-color-scheme:light) {
+ .sd-auth-entry .sd-login-form select { background:#fff;color:#182c3d;border-color:#71877b; }
+ .sd-auth-entry .sd-login-form button:disabled { cursor:not-allowed; }
+ .sd-auth-entry .sd-login-form [aria-label="Authentication method"] button[aria-pressed="true"] { background:#286c29;color:#fff;border-color:#286c29; }
+ main.sd-content fieldset:disabled { opacity:.72; }
+}

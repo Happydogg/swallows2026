@@ -124,7 +124,7 @@
     
     <!-- SDL-004-005: Authentication gate. No private app UI before verified session. -->
     <div v-if="!authReady" class="sd-session-check p-10 text-center text-slate-300" role="status">Checking secure session…</div>
-    <login-landing v-else-if="!authUser" :controller="loginController"></login-landing>
+    <login-landing v-else-if="!authUser" :controller="loginController" :current-lang="currentLang" :invitation-status="invitationEntryStatus" @change-language="currentLang = $event; saveLanguage()"></login-landing>
     <template v-else>
       <app-shell :active-tab="activeTab" :mode="workspaceMode" :can-coach="isTeamCoach"
         :can-family="isVerifiedGuardian" :workspace-options="workspaceOptions" :account-email="authUser.email || ''" :sign-out-busy="authBusy"
@@ -181,6 +181,8 @@
       <managed-roster v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController"
         @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster" @open-profile="openManagedPlayerProfile" @navigate="navigateTab"></managed-roster>
 
+      <guardian-invitation-center v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace && !authError && !managedRosterController.denied.value" :key="authUser.id + ':' + workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :pilot="pilotController"></guardian-invitation-center>
+
       <staging-data-browser v-if="activeTab === 'team' && currentView === 'overview' && workspaceMode === 'family'"
         :players="visibleStagingPlayers" :mode="workspaceMode" :loading="loading || (workspaceMode === 'coach' && coachRosterLoading)"
         :error="workspaceMode === 'coach' ? coachRosterError : ''" :video-here="mediaOriginAllowed"
@@ -220,6 +222,7 @@
             <p class="text-xs sdl-muted">Access is determined by your verified membership and guardian links.</p>
           </div>
         </div>
+        <account-family-panel v-if="activeTab === 'me' && !authError && accountContext" :key="authUser.id" :user="authUser" :players="familyPlayers" :links="guardianLinks" :loading="loading"></account-family-panel>
         <!-- Synthetic staging consent acceptance surface; UX-003 owns final presentation. -->
         <media-consent-panel v-if="activeTab === 'me' && workspaceMode === 'family' && isVerifiedGuardian && mediaOriginAllowed"
           :key="authUser.id" :auth="loginController" :players="familyPlayers"></media-consent-panel>
