@@ -126,7 +126,7 @@
     <div v-if="!authReady" class="sd-session-check p-10 text-center text-slate-300" role="status">Checking secure session…</div>
     <login-landing v-else-if="!authUser" :controller="loginController" :registration="registration" @cancel-invitation="dismissInvitePrompt" :current-lang="currentLang" :invitation-status="invitationEntryStatus" @change-language="currentLang = $event; saveLanguage()"></login-landing>
     <main v-else-if="pendingInvitation" class="sd-content max-w-2xl mx-auto">
-      <invite-onboarding :key="authUser.id" :controller="guardianInvitation" :registration="registration" :account-email="authUser.email || ''" @dismiss="dismissInvitePrompt" @sign-out="signOutAndClear"></invite-onboarding>
+      <invite-onboarding :key="authUser.id" :controller="guardianInvitation" :registration="registration" :current-lang="currentLang" :account-email="authUser.email || ''" @dismiss="dismissInvitePrompt" @sign-out="signOutAndClear"></invite-onboarding>
     </main>
     <main v-else-if="!accountContext" class="sd-content max-w-lg mx-auto">
       <section class="sdl-panel space-y-3 p-5" aria-label="Limited account access"><h1 class="text-xl font-bold">Account access not verified</h1><p class="text-sm sdl-muted">Sign in using the invited verified email and reopen your private invitation link. Existing members may refresh their account permissions.</p><button type="button" @click="reloadMemberships" :disabled="authBusy" class="sdl-secondary px-4 py-3">Refresh account permissions</button><button type="button" @click="signOutAndClear" :disabled="authBusy" class="sdl-secondary px-4 py-3">Sign out</button></section>
@@ -142,7 +142,7 @@
       </section>
 
       <section v-if="activeTab==='home' && workspaceMode==='family' && onboardingVideoResult" class="sdl-panel mb-4 space-y-2 p-4" role="status"><h2 class="font-bold">Video sharing preferences</h2><p class="text-sm">{{onboardingVideoResult.active}} of {{onboardingVideoResult.total}} child permissions reported authorized by the server.</p><p v-if="onboardingVideoResult.review" class="text-sm text-amber-300">Some permissions require review in Video Sharing Settings. Registration is complete; prior withdrawals and objections are respected.</p><button type="button" @click="navigateTab('me')" class="sdl-secondary px-3 py-2 text-sm">Video Sharing Settings</button></section>
-      <account-legal-panel v-if="auth02Available && !authError && accountContext && (activeTab==='home' || activeTab==='me')" :key="authUser.id" :auth="loginController" :service="guardianService"></account-legal-panel>
+      <account-legal-panel v-if="auth02Available && !authError && accountContext && (activeTab==='home' || activeTab==='me')" :key="authUser.id" :auth="loginController" :service="guardianService" :current-lang="currentLang" :location="activeTab"></account-legal-panel>
       <action-center class="mb-4" v-if="activeTab === 'home' && !authError" :items="actionCenterItems" :status="actionCenterStatus" @navigate="openActionCenter" @refresh="reviewQueue.retry"></action-center>
       <coach-home v-if="activeTab === 'home' && workspaceMode === 'coach'"
         :roster="coachRosterDisplay" :authorized-team-count="coachTeamCount" :loading="coachRosterLoading" :error="coachRosterError" @navigate="navigateTab" @open-profile="selectCoachRosterPlayer" @open-video="openAuthorizedPlayerVideos"></coach-home>

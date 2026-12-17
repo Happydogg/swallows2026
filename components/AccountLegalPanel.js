@@ -1,28 +1,50 @@
-// Existing-account legal receipt is non-blocking. No new authorization gate.
+// Nonblocking existing-account legal receipt; server status remains authoritative.
 import {readNotice} from '../js/onboardingConsent02.js';
+import {indexLegalDocuments,LEGAL_CHECKBOXES} from '../js/legalDocuments.js';
+import {LegalDocumentReader} from './LegalDocumentReader.js';
 export const AccountLegalPanel={
- name:'AccountLegalPanel',props:{auth:{type:Object,required:true},service:{type:Object,required:true}},
+ name:'AccountLegalPanel',components:{LegalDocumentReader},props:{auth:{type:Object,required:true},service:{type:Object,required:true},currentLang:{type:String,default:'en'},location:{type:String,default:'me'}},
  setup(props){
- const status=Vue.ref(null),legal=Vue.ref(null),busy=Vue.ref(false),error=Vue.ref(''),terms=Vue.ref(false),privacy=Vue.ref(false);let epoch=0,abort=null;
- function reset(){epoch++;abort?.abort();abort=null;status.value=null;legal.value=null;busy.value=false;error.value='';terms.value=false;privacy.value=false;}
+ const status=Vue.ref(null),legal=Vue.ref(null),busy=Vue.ref(false),error=Vue.ref(''),terms=Vue.ref(false),privacy=Vue.ref(false),dismissed=Vue.ref(false),reviewOpen=Vue.ref(false);
+ const ready=Vue.computed(()=>!!indexLegalDocuments(legal.value)&&legal.value.version===status.value?.version&&legal.value.digest===status.value?.digest);
+ let epoch=0,abort=null;
+ function reset(){epoch++;abort?.abort();abort=null;status.value=null;legal.value=null;busy.value=false;error.value='';terms.value=false;privacy.value=false;dismissed.value=false;reviewOpen.value=false;}
  async function run(accept=false){
   if(busy.value||!props.auth.authReady.value||props.auth.authError.value)return;
+  if(accept&&(!ready.value||!terms.value||!privacy.value||status.value?.accepted!==false))return;
   const identity=props.auth.captureInvitationSession();if(!props.auth.isCurrentInvitationSession(identity))return;
   const n=++epoch,c=new AbortController();abort=c;busy.value=true;error.value='';const timer=setTimeout(()=>c.abort(),15000);
   const current=()=>n===epoch&&!c.signal.aborted&&props.auth.isCurrentInvitationSession(identity);
   try{
-   const doc=legal.value;if(accept&&(!doc||!terms.value||!privacy.value))return;
-   const v=accept?await props.service.accountLegalAccept(doc,true,c.signal):await props.service.accountLegalStatus(c.signal);
-   if(!current())return;if(v?.available!==true){status.value=null;legal.value=null;return;}
-   if(typeof v.accepted!=='boolean')throw Error('Invalid status');
+   const doc=legal.value;const v=accept?await props.service.accountLegalAccept(doc,true,c.signal):await props.service.accountLegalStatus(c.signal);
+   if(!current())return;
+   if(v?.available===false){if(accept)throw Error('Acceptance not confirmed');status.value={available:false};legal.value=null;return;}
+   if(v?.available!==true||typeof v.accepted!=='boolean'||typeof v.version!=='string'||!v.version||!/^[a-f0-9]{64}$/.test(v.digest??''))throw Error('Invalid status');
+   if(accept&&(!v.accepted||v.version!==doc.version||v.digest!==doc.digest))throw Error('Acceptance not confirmed');
+   const changed=v.version!==status.value?.version||v.digest!==status.value?.digest;
+   if(changed){dismissed.value=false;reviewOpen.value=false;}
    status.value=v;terms.value=false;privacy.value=false;legal.value=null;
-   if(!v.accepted){const d=readNotice(await props.service.legalNotice(c.signal));if(!current())return;if(!d||d.version!==v.version||d.digest!==v.digest)throw Error('Notice changed');legal.value=d;}
-   else if(accept&&(v.version!==doc.version||v.digest!==doc.digest))throw Error('Notice changed');
-  }catch{if(current()){status.value=null;legal.value=null;error.value='Legal status unavailable. Refresh to verify. Existing access is unchanged.';}}
-  finally{clearTimeout(timer);if(n===epoch){busy.value=false;abort=null;}}
+   const d=readNotice(await props.service.legalNotice(c.signal));if(!current())return;
+   if(!d||d.version!==v.version||d.digest!==v.digest||!indexLegalDocuments(d))throw Error('Notice unavailable or changed');
+   legal.value=d;if(accept)reviewOpen.value=false;
+  }catch{if(current()){status.value=null;legal.value=null;terms.value=false;privacy.value=false;error.value='Legal status unavailable. Refresh to verify. Existing access is unchanged.';}}
+  finally{clearTimeout(timer);if(n===epoch){if(c.signal.aborted&&props.auth.isCurrentInvitationSession(identity)){status.value=null;legal.value=null;terms.value=false;privacy.value=false;error.value='Request timed out. Refresh to verify. Existing access is unchanged.';}busy.value=false;abort=null;}}
  }
  Vue.watch([()=>props.auth.authUser.value?.id,()=>props.auth.accountContext.value,()=>props.auth.authReady.value,()=>props.auth.authError.value],()=>{reset();const n=epoch;void Promise.resolve().then(()=>{if(n===epoch)void run();});},{immediate:true,flush:'sync'});Vue.onUnmounted(reset);
- return {status,legal,busy,error,terms,privacy,refresh:()=>run(),accept:()=>run(true)};
+ Vue.watch(()=>props.location,()=>{reviewOpen.value=false;terms.value=false;privacy.value=false;});
+ const show=Vue.computed(()=>props.location==='me'||(!dismissed.value&&status.value?.available===true&&status.value?.accepted===false));
+ function defer(){dismissed.value=true;reviewOpen.value=false;terms.value=false;privacy.value=false;}
+ return {status,legal,busy,error,terms,privacy,ready,show,reviewOpen,defer,wording:LEGAL_CHECKBOXES,refresh:()=>run(),accept:()=>run(true)};
  },
- template:`<section v-if="status?.available||error" class="sdl-panel mb-4 space-y-3 p-4" aria-label="Account legal documents"><h2 class="font-bold">Terms and Privacy Policy</h2><p v-if="status?.accepted" class="text-sm">Current documents accepted · {{status.version}}</p><template v-else-if="legal"><details class="sdl-inset p-3"><summary class="cursor-pointer">Review current legal documents · {{legal.version}}</summary><p class="max-h-80 overflow-y-auto whitespace-pre-wrap break-words text-sm">{{legal.text}}</p></details><label class="flex gap-2 text-sm"><input type="checkbox" v-model="terms"/>I accept the Terms of Service.</label><label class="flex gap-2 text-sm"><input type="checkbox" v-model="privacy"/>I accept the Privacy Policy / PICS.</label><button type="button" @click="accept" :disabled="busy||!terms||!privacy" class="sdl-primary px-3 py-2">Record acceptance</button></template><p v-if="error" role="alert" class="text-sm">{{error}}</p><button v-if="error" type="button" @click="refresh" :disabled="busy" class="sdl-secondary px-3 py-2">Refresh</button></section>`
+ template:`
+ <section v-if="show" class="sdl-panel mb-4 space-y-3 p-4" aria-label="Account legal documents">
+ <h2 class="font-bold">Terms and Privacy Policy / 使用條款及私隱政策</h2>
+ <p v-if="busy" role="status" class="text-sm sdl-muted">Checking legal status… / 正在查核…</p>
+ <p v-if="status?.accepted&&ready" role="status" class="text-sm">Current documents accepted · {{status.version}} / 已接受現行文件</p>
+ <p v-else-if="status?.available&&!status.accepted" class="text-sm">Review and accept the current legal documents. Your existing account access is unchanged. / 請閱覽並接受現行法律文件；現有帳戶的存取權限不變。</p>
+ <p v-else-if="status?.available===false" class="text-sm sdl-muted">Current legal documents are not available. / 現行法律文件暫未提供。</p>
+ <div class="flex flex-wrap gap-2"><button v-if="ready" type="button" @click="reviewOpen=!reviewOpen" :aria-expanded="reviewOpen" :disabled="busy" class="sdl-secondary min-h-11 px-3 py-2 text-sm">{{reviewOpen?'Close review / 關閉':'Review documents / 閱覽文件'}}</button><button v-if="location==='home'&&!status?.accepted" type="button" @click="defer" :disabled="busy" class="sdl-secondary min-h-11 px-3 py-2 text-sm">Not now / 稍後</button></div>
+ <template v-if="reviewOpen&&ready"><legal-document-reader :notice="legal" :current-lang="currentLang"></legal-document-reader><template v-if="!status.accepted"><label class="flex gap-3 py-2 text-sm"><input type="checkbox" v-model="terms" :disabled="busy" class="mt-1 h-5 w-5 shrink-0"/><span><span class="block" lang="en">{{wording.terms.en}}</span><span class="block text-xs sdl-muted" lang="zh-Hant">{{wording.terms.zh}}</span></span></label><label class="flex gap-3 py-2 text-sm"><input type="checkbox" v-model="privacy" :disabled="busy" class="mt-1 h-5 w-5 shrink-0"/><span><span class="block" lang="en">{{wording.privacy.en}}</span><span class="block text-xs sdl-muted" lang="zh-Hant">{{wording.privacy.zh}}</span></span></label><p class="text-xs sdl-muted">Legal acceptance does not grant optional video sharing. / 接受法律文件並不授予自選影片分享權限。</p><button type="button" @click="accept" :disabled="busy||!ready||!terms||!privacy" class="sdl-primary min-h-11 w-full px-3 py-2">Record acceptance / 確認接受</button></template></template>
+ <p v-if="error" role="alert" class="text-sm text-amber-300">{{error}}</p><button v-if="location==='me'||error" type="button" @click="refresh" :disabled="busy" class="sdl-secondary min-h-11 px-3 py-2">Refresh status / 重新整理</button>
+ </section>`
 };

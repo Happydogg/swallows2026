@@ -1,5 +1,6 @@
 // CONSENT-02 candidate: mandatory legal acceptance and independent optional video intent.
 // Actual activation is owned by the verified backend controller.
+import {LEGAL_CHECKBOXES} from '../js/legalDocuments.js';
 export const ParentOnboardingWizard={
  name:'ParentOnboardingWizard',
  props:{accountEmail:{type:String,required:true},proposal:{type:Object,default:null},privacyNotice:{type:Object,default:null},activationAvailable:Boolean,busy:Boolean,error:{type:String,default:''}},
@@ -21,7 +22,7 @@ export const ParentOnboardingWizard={
    if(props.busy||!props.activationAvailable||!correctSelection.value||!profileValid.value||!guardian.value||step.value!==3)return;
    emit('complete',{proposalId:props.proposal.proposalId,confirmedPlayerIds:[...selected.value],profile:{fullName:name.value.trim(),mobile:mobile.value.trim()?country.value+mobile.value.replace(/\D/g,''):null,preferredLanguage:language.value},guardianConfirmed:true,video:!!props.proposal.club&&video.value});
   }
-  return {step,selected,name,country,mobile,language,guardian,video,verified,existing,status,correctSelection,profileValid,next,back,complete};
+  return {wording:LEGAL_CHECKBOXES,step,selected,name,country,mobile,language,guardian,video,verified,existing,status,correctSelection,profileValid,next,back,complete};
  },
  template:`
  <div class="space-y-4" aria-label="Parent onboarding wizard">
@@ -36,7 +37,7 @@ export const ParentOnboardingWizard={
    <div v-if="step===2" class="space-y-3">
     <h3 class="text-lg font-bold">2. Confirm your children</h3><p class="text-sm sdl-muted">Confirm all proposed associations. Only players from your verified invitation appear here.</p>
     <label v-for="child in proposal.children" :key="child.id" class="sdl-inset flex min-h-16 items-center gap-3 p-3"><input v-model="selected" type="checkbox" :value="child.id" :disabled="busy" class="h-5 w-5 shrink-0"/><span class="min-w-0"><strong class="block break-words">{{child.name}}</strong><small class="sdl-muted">{{child.team||'Team not provided'}} · #{{child.jersey||'–'}} · {{child.relationship}}</small></span></label>
-    <p v-if="proposal.club" class="text-sm font-semibold">Club: {{proposal.club.name}}</p><label class="sdl-inset flex gap-3 p-3 text-sm"><input type="checkbox" v-model="guardian" :disabled="busy" class="h-5 w-5 shrink-0"/>I confirm the proposed guardian relationships are correct.</label><section class="sdl-inset space-y-2 p-3" aria-label="Optional Clubhouse video sharing"><h4 class="font-bold">Team video sharing (optional)</h4><label v-if="proposal.club" class="flex gap-3 text-sm"><input type="checkbox" v-model="video" :disabled="busy||!activationAvailable||!correctSelection" class="h-5 w-5 shrink-0"/>Allow approved training videos of the selected children to be shared privately with authorized members of their team Clubhouse. I can withdraw this permission under Me → Video Sharing Settings.</label><p v-else class="text-sm sdl-muted">Club scope unavailable; sharing permission cannot be granted.</p><p class="text-xs sdl-muted">Includes viewing and downloading where authorized. No automatic publication, statistics sharing or public distribution.</p></section>
+    <p v-if="proposal.club" class="text-sm font-semibold">Club: {{proposal.club.name}}</p><label class="sdl-inset flex gap-3 p-3 text-sm"><input type="checkbox" v-model="guardian" :disabled="busy" class="h-5 w-5 shrink-0"/><span><span class="block" lang="en">{{wording.guardian.en}}</span><span class="block text-xs sdl-muted" lang="zh-Hant">{{wording.guardian.zh}}</span></span></label><section class="sdl-inset space-y-2 p-3" aria-label="Optional Clubhouse video sharing"><h4 class="font-bold">Team video sharing (optional)</h4><label v-if="proposal.club" class="flex gap-3 text-sm"><input type="checkbox" v-model="video" :disabled="busy||!activationAvailable||!correctSelection" class="h-5 w-5 shrink-0"/><span><span class="block" lang="en">{{wording.video.en}}</span><span class="block text-xs sdl-muted" lang="zh-Hant">{{wording.video.zh}}</span></span></label><p v-else class="text-sm sdl-muted">Club scope unavailable; sharing permission cannot be granted.</p><p class="text-xs sdl-muted">No automatic publication, statistics sharing, recording permission or public distribution. Downloads remain subject to applicable access permissions.</p></section>
     <button type="button" :disabled="busy" @click="$emit('incorrect')" class="sdl-secondary w-full px-3 py-2 text-sm">Incorrect or missing child? Request correction</button>
     <button type="button" @click="next" :disabled="busy||!correctSelection||!guardian" class="sdl-primary w-full px-4 py-3 disabled:opacity-50">Continue</button>
    </div>

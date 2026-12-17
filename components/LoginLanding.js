@@ -35,7 +35,7 @@ export const LoginLanding={
      <h2 class="mt-2 text-2xl font-black">{{ invitationStatus ? label('inviteTitle') : label('welcome') }}</h2>
      <p class="mt-2 text-sm text-slate-400">{{ invitationStatus ? label('inviteHelp') : label('description') }}</p>
      <p v-if="invitationStatus" role="status" class="mt-3 rounded-lg border border-amber-600 bg-amber-950/20 p-3 text-sm text-amber-300">{{ label(invitationStatus==='invalid'?'invalid':'pending') }}</p>
-     <registration-legal-panel v-if="invitationStatus==='received'&&registration" :controller="registration" @cancel="$emit('cancel-invitation')"></registration-legal-panel>
+     <registration-legal-panel v-if="invitationStatus==='received'&&registration" :controller="registration" :current-lang="currentLang" @cancel="$emit('cancel-invitation')"></registration-legal-panel>
      <div class="mt-5 space-y-2" aria-label="Authentication method">
       <button type="button" disabled class="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-600 px-3 py-3 text-left text-sm font-semibold opacity-65"><span>{{ label('google') }}</span><span class="text-xs font-normal text-slate-400">{{ label('unavailable') }}</span></button>
       <button type="button" disabled class="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-600 px-3 py-3 text-left text-sm font-semibold opacity-65"><span>{{ label('email') }}<small class="block font-normal text-slate-400">{{ label('code') }}</small></span><span class="text-xs font-normal text-slate-400">{{ label('unavailable') }}</span></button>
