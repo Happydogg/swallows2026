@@ -89,7 +89,7 @@ export const AppShell = {
           </div>
         </header>
 
-        <main id="sdl-workspace-content" class="sdl-content min-w-0" tabindex="-1">
+        <main id="sdl-workspace-content" class="sdl-content sd-content min-w-0" :data-sd-tab="activeTab" tabindex="-1">
           <slot></slot>
         </main>
       </div>

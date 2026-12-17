@@ -22,7 +22,7 @@ export const StagingDataBrowser = {
   },
   template: `
     <section class="mb-6 space-y-4" aria-label="Live staging player browser">
-      <div class="overflow-hidden rounded-2xl border border-sky-400/25 bg-gradient-to-r from-blue-950 to-slate-900 p-5 sm:p-6">
+      <div class="sd-dark-region sd-navy-hero overflow-hidden rounded-2xl border border-sky-400/25 bg-gradient-to-r from-blue-950 to-slate-900 p-5 sm:p-6">
         <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
             <div class="flex flex-wrap items-center gap-2">

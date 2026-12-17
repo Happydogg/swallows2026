@@ -119,11 +119,11 @@
     }
   </style>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen p-3 sm:p-4 lg:p-6 font-sans">
+<body class="sd-app bg-slate-900 text-slate-100 min-h-screen p-3 sm:p-4 lg:p-6 font-sans">
   <div id="app" v-cloak class="max-w-7xl mx-auto">
     
     <!-- SDL-004-005: Authentication gate. No private app UI before verified session. -->
-    <div v-if="!authReady" class="p-10 text-center text-slate-300" role="status">Checking secure session…</div>
+    <div v-if="!authReady" class="sd-session-check p-10 text-center text-slate-300" role="status">Checking secure session…</div>
     <login-landing v-else-if="!authUser" :controller="loginController"></login-landing>
     <template v-else>
       <app-shell :active-tab="activeTab" :mode="workspaceMode" :can-coach="isTeamCoach"
@@ -266,7 +266,7 @@
     <!-- SDL-001 / SDL-004: Verified parents land on My Players above, not the legacy Coach Overview -->
     <coach-team-roster v-else-if="currentView === 'overview' && isTeamCoach && workspaceMode === 'coach'" :key="coachOrganizationId + ':' + coachTeamId" :class="activeTab === 'team' ? '' : 'hidden'"
       :roster="coachRosterDisplay" :show-team-filter="false" :show-review="submissionController.enabled" :loading="coachRosterLoading" :error="coachRosterError" @open-review="submissionController.enterReview($event)" @open-profile="selectCoachRosterPlayer"></coach-team-roster>
-    <team-overview v-else-if="currentView === 'overview' && isCoach && workspaceMode === 'coach'" :class="activeTab === 'team' || activeTab === 'stats' ? '' : 'hidden'"
+    <team-overview class="sd-dark-region sd-dark-card" v-else-if="currentView === 'overview' && isCoach && workspaceMode === 'coach'" :class="activeTab === 'team' || activeTab === 'stats' ? '' : 'hidden'"
       :t="t"
       :players="players"
       :get-club-count="getClubCount"
@@ -320,7 +320,7 @@
           :fixed-player-id="selectedPlayer.id" @updated="refreshPerformanceHistory"></performance-workspace>
       </template>
       <template #private-media>
-        <private-media-panel v-if="activeTab === 'team' && mediaOriginAllowed && privateMediaController.mediaPlayers.value.some(row => row.id === selectedPlayer.id)"
+        <private-media-panel class="sd-dark-region sd-dark-card" v-if="activeTab === 'team' && mediaOriginAllowed && privateMediaController.mediaPlayers.value.some(row => row.id === selectedPlayer.id)"
           :controller="privateMediaController" :profile-player-id="selectedPlayer.id"></private-media-panel>
         <p v-else class="rounded-xl border border-slate-700 bg-slate-900 p-4 text-sm text-slate-300">
           Private videos require an authorized player and staging session.
@@ -393,7 +393,7 @@
     </details>
 
     <!-- SDL-002: Unified Player Form (Add / Edit) -->
-    <player-form-modal
+    <player-form-modal class="sd-dark-region"
       v-if="isCoach && (showAddPlayerModal || (showEditPlayerModal && editingPlayer))"
       :mode="showAddPlayerModal ? 'add' : 'edit'"
       :player="showAddPlayerModal ? newPlayer : editingPlayer"
@@ -412,14 +412,14 @@
     ></player-form-modal>
 
     <!-- MODAL: Upload Drill Video (Stage 1) -->
-    <upload-video-modal v-if="showUploadVideoModal && isCoach && activePlayerForVideo"
+    <upload-video-modal class="sd-dark-region" v-if="showUploadVideoModal && isCoach && activePlayerForVideo"
       :t="t" :active-player-for-video="activePlayerForVideo" :get-player-display-name="getPlayerDisplayName"
       :new-drill-video="newDrillVideo" :is-uploading-video="isUploadingVideo" :selected-video-file="selectedVideoFile"
       @pick-file="handleVideoFilePick($event)" @submit="uploadDrillVideo"
       @close="showUploadVideoModal = false"></upload-video-modal>
 
     <!-- MODAL: Log Station Data -->
-    <session-form-modal v-if="isCoach && (showLogModal && activePlayerForLog || showEditSessionModal && editingSession)"
+    <session-form-modal class="sd-dark-region" v-if="isCoach && (showLogModal && activePlayerForLog || showEditSessionModal && editingSession)"
       :t="t" :mode="showLogModal ? 'add' : 'edit'"
       :session="showLogModal ? newSession : editingSession"
       :active-player-for-log="activePlayerForLog || selectedPlayer || { preferred_name: '' }"
@@ -431,7 +431,7 @@
     <!-- ================================================================= -->
     <!-- STAGE 2: DUGOUT AR VIDEO ANALYZER MODAL                           -->
     <!-- ================================================================= -->
-    <ar-analyzer-modal v-if="activeAnalyzerVideo" :t="t"
+    <ar-analyzer-modal class="sd-dark-region" v-if="activeAnalyzerVideo" :t="t"
       :controller="analyzerController"></ar-analyzer-modal>
 
       </app-shell>

@@ -44,7 +44,7 @@ export const PlayerHeroCard = {
   },
   template: `
     <div v-if="variant === 'profile'"
-      class="print-card sdl-panel relative isolate overflow-hidden p-4 sm:p-5"
+      class="sd-dark-region sd-navy-hero print-card sdl-panel relative isolate overflow-hidden p-4 sm:p-5"
       aria-label="Player identity and measurements">
       <div class="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div class="flex min-w-0 items-start gap-4 sm:gap-5">
@@ -85,7 +85,7 @@ export const PlayerHeroCard = {
       </div>
     </div>
 
-    <div v-else class="flex min-w-0 items-center gap-3 p-4" aria-label="Player card">
+    <div v-else class="sd-dark-region sd-navy-hero flex min-w-0 items-center gap-3 p-4" aria-label="Player card">
       <div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-blue-400/30 bg-blue-950 text-2xl font-black text-cyan-200" aria-hidden="true">
         <img v-if="player.photo_url" :src="formatImgUrl(player.photo_url)" alt="" class="h-full w-full object-cover" referrerpolicy="no-referrer">
         <span v-else>#{{ player.jersey || '–' }}</span>

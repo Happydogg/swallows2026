@@ -23,7 +23,7 @@ export const StatsHub = {
   },
   template: `
     <section class="space-y-5" aria-label="Stats and player development">
-      <div class="relative isolate overflow-hidden rounded-3xl border border-sky-400/25 bg-gradient-to-br from-slate-900 via-blue-950 to-slate-950 p-5 sm:p-7">
+      <div class="sd-dark-region sd-navy-hero relative isolate overflow-hidden rounded-3xl border border-sky-400/25 bg-gradient-to-br from-slate-900 via-blue-950 to-slate-950 p-5 sm:p-7">
         <div class="pointer-events-none absolute -top-16 right-0 h-56 w-56 rounded-full bg-sky-400/15 blur-3xl" aria-hidden="true"></div>
         <div class="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>

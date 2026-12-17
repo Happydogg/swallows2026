@@ -134,7 +134,7 @@ export const PlayerProfile = {
     :player-name="selectedPlayer.preferred_name" :embedded="true"></demo-growth-lab>
 
   <!-- Interactive Chart (Hidden on Print) -->
-  <div v-if="(section==='Growth' || section==='Stats') && (!demoMatch || getPlayerSessions(selectedPlayer.id).length>0) && !historyLoading && !historyError" class="sdl-panel p-4 no-print">
+  <div v-if="(section==='Growth' || section==='Stats') && (!demoMatch || getPlayerSessions(selectedPlayer.id).length>0) && !historyLoading && !historyError" class="sd-dark-region sd-dark-card sdl-panel p-4 no-print">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 border-b border-slate-700/60 pb-3">
       <div>
         <h3 class="text-base font-bold text-white flex items-center gap-2">
@@ -188,7 +188,7 @@ export const PlayerProfile = {
 
   <!-- SDL-005: A server-authorized private video room replaces legacy card URLs
        in staging. Keep the original video gallery as a fallback when no slot is supplied. -->
-  <section v-if="section==='Videos'" class="no-print" aria-label="Profile videos">
+  <section v-if="section==='Videos'" class="sd-dark-region sd-dark-card no-print" aria-label="Profile videos">
   <slot name="private-media">
   <!-- STAGE 1: Video Analysis & Drill Clips Gallery -->
   <div class="bg-slate-800/50 border border-slate-700 rounded-xl p-5 no-print space-y-4">
