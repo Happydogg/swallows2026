@@ -1,44 +1,92 @@
-// AUTH-01: presentation only. No new RPCs, grants, token generation or account mutations.
-// Manager roster is the existing server-scoped projection. Family fields stay unknown
-// until the dedicated SDL-004 invitation/association contract returns them.
+// AUTH-01 Phase 2: use server-scoped roster and exact-team onboarding RPCs.
+// All PII, token and form state is ephemeral and cleared on scope loss/unmount.
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const states={pending:'Pending',expired:'Expired',revoked:'Revoked',redeemed:'Registered / redeemed',needs_review:'Needs review',requires_reissue:'Requires reissue'};
+const emptyForm=()=>({name:'',email:'',relationship:'parent',mobile:''});
+export function validateInvitationList(value){
+ if(!Array.isArray(value)||value.length>50||new Set(value.map(v=>v.id)).size!==value.length||value.some(v=>!uuid.test(v.id??'')||!Object.hasOwn(states,v.status)||!Number.isInteger(v.revision)||!Array.isArray(v.players)||v.players.some(p=>!uuid.test(p.id??''))))throw Error('Invalid invitation response');
+ return value.map(v=>({id:v.id,status:v.status,revision:v.revision,name:String(v.name||''),email:String(v.email||''),relationship:String(v.relationship||''),expires_at:String(v.expires_at||''),dispute_reason:String(v.dispute_reason||''),players:v.players.map(p=>({id:p.id,name:String(p.name||''),jersey:p.jersey,association_status:p.association_status}))}));
+}
 export const GuardianInvitationCenter={
  name:'GuardianInvitationCenter',
- props:{controller:{type:Object,required:true},pilot:{type:Object,required:true}},
+ props:{controller:{type:Object,required:true},service:{type:Object,required:true}},
  setup(props){
-  const expanded=Vue.ref(''),query=Vue.ref(''),open=Vue.ref(false);
-  const rows=Vue.computed(()=>props.controller.denied.value||props.controller.loading.value||props.controller.error.value?[]:props.controller.rows.value);
+  const expanded=Vue.ref(''),query=Vue.ref(''),open=Vue.ref(false),selected=Vue.ref([]),form=Vue.ref(emptyForm()),invites=Vue.ref([]),cursor=Vue.ref(null),listReady=Vue.ref(false),statusByPlayer=Vue.ref({}),busy=Vue.ref(false),error=Vue.ref(''),notice=Vue.ref(''),link=Vue.ref(''),linkRecipient=Vue.ref(''),review=Vue.ref(null),confirmation=Vue.ref(null),writeUncertain=Vue.ref(false);
+  let epoch=0,abort=null;
+  const scope=Vue.computed(()=>{const c=props.controller,t=c.teamId.value;return ['manager','club_admin'].includes(c.role.value)&&!c.denied.value&&!c.loading.value&&!c.error.value&&uuid.test(t||'')&&c.teams.value.some(row=>row.id===t)?t:''});
+  const rows=Vue.computed(()=>scope.value?props.controller.rows.value.filter(p=>uuid.test(p.id??'')&&Array.isArray(p.team_ids)&&p.team_ids.includes(scope.value)):[]);
   const visible=Vue.computed(()=>rows.value.filter(p=>String(p.preferred_name||'').toLowerCase().includes(query.value.toLowerCase())||String(p.jersey||'').includes(query.value.replace(/^#/,''))));
-  Vue.watch(()=>rows.value.map(p=>p.id).join('|'),()=>{if(!rows.value.some(p=>p.id===expanded.value))expanded.value='';},{flush:'sync'});
-  return {expanded,query,open,rows,visible};
+  const checked=Vue.computed(()=>rows.value.filter(p=>Array.isArray(statusByPlayer.value[p.id])).length);
+  const linked=Vue.computed(()=>rows.value.filter(p=>statusByPlayer.value[p.id]?.some(g=>g.status==='verified'&&!g.team_restricted)).length);
+  const summaryReady=Vue.computed(()=>!props.controller.nextAfter.value&&checked.value===rows.value.length&&!!scope.value);
+  const eligible=Vue.computed(()=>selected.value.length>0&&selected.value.length<=10&&new Set(selected.value).size===selected.value.length&&selected.value.every(id=>rows.value.some(p=>p.id===id)));
+  function clearLink(){link.value='';linkRecipient.value='';}
+  function clear(){epoch++;abort?.abort();abort=null;expanded.value='';query.value='';selected.value=[];form.value=emptyForm();invites.value=[];cursor.value=null;listReady.value=false;statusByPlayer.value={};busy.value=false;error.value='';notice.value='';clearLink();review.value=null;confirmation.value=null;writeUncertain.value=false;}
+  Vue.watch(scope,clear,{flush:'sync'});
+  Vue.watch(()=>rows.value.map(p=>p.id).join('|'),()=>{selected.value=selected.value.filter(id=>rows.value.some(p=>p.id===id));if(expanded.value&&!rows.value.some(p=>p.id===expanded.value)){expanded.value='';review.value=null;}},{flush:'sync'});
+  Vue.onUnmounted(clear);
+  async function run(work,apply,{write=false}={}){
+   if(!scope.value||!open.value||busy.value||(write&&writeUncertain.value))return false;
+   const team=scope.value,n=++epoch,c=new AbortController();abort=c;busy.value=true;error.value='';notice.value='';const timer=setTimeout(()=>c.abort(),15000);
+   const current=()=>n===epoch&&team===scope.value&&open.value&&!c.signal.aborted;
+   try{const data=await work(team,c.signal);if(!current()){if(n===epoch&&write&&scope.value===team){writeUncertain.value=true;error.value='Outcome unconfirmed. Refresh the invitation list before any retry.';}return false;}apply(data);return true;}
+   catch(e){if(n===epoch&&team===scope.value&&open.value){if([401,403].includes(e.status)){invites.value=[];statusByPlayer.value={};listReady.value=false;cursor.value=null;selected.value=[];form.value=emptyForm();clearLink();review.value=null;confirmation.value=null;}if(write){writeUncertain.value=true;clearLink();}error.value=e.status===409?'Invitation changed. Refresh the list before retrying.':e.status===403||e.status===401?'Access unavailable. Refresh your account permissions.':e.status===429?'Request limit reached. Try again later.':write?'The change could not be confirmed. Refresh the list before retrying.':'Could not load authorized invitation data. Refresh and try again.';}return false;}
+   finally{clearTimeout(timer);if(n===epoch){busy.value=false;abort=null;}}
+  }
+  async function loadList(append=false){if(append&&!cursor.value)return;const after=append?cursor.value:null;if(!append){invites.value=[];cursor.value=null;listReady.value=false;clearLink();}await run((t,s)=>props.service.list(t,after,s),data=>{const page=validateInvitationList(data);if(append&&page.some(v=>invites.value.some(i=>i.id===v.id)))throw Error('Duplicate page');invites.value=append?[...invites.value,...page]:page;cursor.value=page.length===50?page.at(-1).id:null;listReady.value=true;writeUncertain.value=false;});}
+  function toggle(event){open.value=!!event.target.open;if(open.value)void loadList();else clear();}
+  async function showPlayer(id){if(busy.value)return;expanded.value=expanded.value===id?'':id;review.value=null;if(!expanded.value||!rows.value.some(p=>p.id===id))return;statusByPlayer.value={...statusByPlayer.value,[id]:null};await run((t,s)=>props.service.guardianStatus(t,id,s),data=>{if(!Array.isArray(data)||data.some(g=>!uuid.test(g.guardian_id??'')||typeof g.status!=='string'||typeof g.team_restricted!=='boolean'))throw Error('Invalid guardian status');statusByPlayer.value={...statusByPlayer.value,[id]:data.map(g=>({guardian_id:g.guardian_id,name:String(g.name||'Guardian'),relationship:String(g.relationship||''),status:g.status,team_restricted:g.team_restricted}))};});}
+  function receiveLink(data){if(!uuid.test(data?.id??'')||!/^[a-f0-9]{64}$/.test(data.token??'')||typeof data.email!=='string')throw Error('Invalid invitation receipt');link.value='https://sdl-ux-live.pages.dev/#guardian-invite='+data.token;linkRecipient.value=data.email;listReady.value=false;notice.value='Private link generated. Copy it now. Do not invite real families until the onboarding acceptance gates are complete.';}
+  async function issue(){if(!eligible.value||!listReady.value||!form.value.name.trim()||!form.value.email.trim())return;clearLink();const copy={...form.value,mobile:form.value.mobile.trim()||null};const ok=await run((t,s)=>props.service.issue(t,[...selected.value],copy,s),receiveLink,{write:true});if(ok){form.value=emptyForm();selected.value=[];}}
+  function ask(kind,row){if(busy.value||writeUncertain.value||!listReady.value||!invites.value.some(i=>i.id===row.id&&i.revision===row.revision))return;confirmation.value={kind,row};}
+  async function commit(){const p=confirmation.value;confirmation.value=null;if(!p||!listReady.value||!invites.value.some(i=>i.id===p.row.id&&i.revision===p.row.revision))return;clearLink();if(p.kind==='rotate'){await run((_t,s)=>props.service.rotate(p.row.id,p.row.revision,s),receiveLink,{write:true});}else if(p.kind==='revoke'){const ok=await run((_t,s)=>props.service.revoke(p.row.id,p.row.revision,s),()=>{listReady.value=false;notice.value='Pending invitation revoked. Existing guardian links are unchanged.';},{write:true});if(ok)await loadList();}}
+  async function sendReview(){const p=review.value,id=expanded.value;if(!p||!p.reason.trim()||!statusByPlayer.value[id]?.some(g=>g.guardian_id===p.id))return;await run((t,s)=>props.service.requestReview(t,id,p.id,p.reason,s),data=>{if(data?.status!=='needs_review'||!uuid.test(data.id??''))throw Error('Invalid review receipt');review.value=null;notice.value='Association review requested. No guardian relationship was removed.';},{write:true});}
+  async function copyLink(){const value=link.value;if(!value||!scope.value)return;try{await navigator.clipboard.writeText(value);if(link.value===value)notice.value='Invitation link copied.';}catch{notice.value='Copy the private link manually.';}}
+  const invitationLabel=p=>{if(!listReady.value)return 'Refresh invitation status';const group=invites.value.filter(i=>i.players.some(c=>c.id===p.id));return group.length?group.map(i=>states[i.status]).join(' · '):cursor.value?'More invitations not loaded':'No invitation in current list';};
+  return {expanded,query,open,selected,form,invites,cursor,listReady,statusByPlayer,busy,error,notice,link,linkRecipient,review,confirmation,writeUncertain,scope,rows,visible,checked,linked,summaryReady,eligible,states,toggle,loadList,showPlayer,issue,ask,commit,sendReview,copyLink,invitationLabel};
  },
  template:`
- <details class="sdl-panel my-4 p-4 space-y-3" aria-label="Team Settings" @toggle="open=$event.target.open">
+ <details class="sdl-panel my-4 p-4 space-y-3" aria-label="Team Settings" @toggle="toggle">
   <summary class="min-h-11 cursor-pointer py-2 text-lg font-bold">Team Settings</summary>
   <section v-if="open" aria-label="Player and Guardian Management" class="space-y-4">
-   <div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="text-xl font-bold">Player &amp; Guardian Management</h2><p class="text-xs sdl-muted">Your authorized roster · invitations and family links</p></div><button type="button" class="sdl-secondary px-3 py-2 text-sm" :disabled="controller.loading.value||controller.writeBusy.value||controller.denied.value||!controller.teams.value.length" @click="controller.openRegistration()">+ Add player</button></div>
-   <p class="text-xs sdl-muted">Add player opens the existing registration form above. No additional player creation mechanism is used.</p>
+   <div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="text-xl font-bold">Player &amp; Guardian Management</h2><p class="text-xs sdl-muted">Exact authorized team · invitations and family links</p></div><button type="button" class="sdl-secondary px-3 py-2 text-sm" :disabled="controller.loading.value||controller.writeBusy.value||controller.denied.value||!controller.teams.value.length" @click="controller.openRegistration()">+ Add player</button></div>
+   <p v-if="!scope" class="text-sm text-amber-300">Select a specific authorized team above before managing invitations.</p>
+   <template v-else>
+   <p role="status" class="rounded-xl border border-amber-600/40 bg-amber-950/20 p-3 text-sm text-amber-300">Staging test only. Use synthetic accounts. Parent activation requires the approved privacy notice; email delivery and Google sign-in are not active.</p>
    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Guardian invitation summary">
-    <div class="sdl-inset p-3"><p class="text-xs sdl-muted">Players loaded</p><p class="text-2xl font-bold">{{ rows.length }}</p><p v-if="controller.nextAfter.value" class="text-xs sdl-muted">More in roster</p></div>
-    <div v-for="label in ['With linked guardians','Pending invitations','Without linked guardians']" :key="label" class="sdl-inset p-3"><p class="text-xs sdl-muted">{{ label }}</p><p class="text-xl font-bold">—</p><p class="text-xs sdl-muted">Not available</p></div>
+    <div class="sdl-inset p-3"><p class="text-xs sdl-muted">Players loaded</p><p class="text-2xl font-bold">{{rows.length}}</p><p v-if="controller.nextAfter.value" class="text-xs sdl-muted">More in roster</p></div>
+    <div class="sdl-inset p-3"><p class="text-xs sdl-muted">With active linked guardians</p><p class="text-xl font-bold">{{summaryReady?linked:'—'}}</p><p class="text-xs sdl-muted">{{checked}} of {{rows.length}} checked</p></div>
+    <div class="sdl-inset p-3"><p class="text-xs sdl-muted">Pending invitations</p><p class="text-xl font-bold">{{listReady&&!cursor?invites.filter(i=>i.status==='pending').length:'—'}}</p></div>
+    <div class="sdl-inset p-3"><p class="text-xs sdl-muted">Without active linked guardians</p><p class="text-xl font-bold">{{summaryReady?rows.length-linked:'—'}}</p></div>
    </div>
-   <p role="status" class="rounded-xl border border-amber-600/40 bg-amber-950/20 p-3 text-sm text-amber-300">Invitation and guardian status services are not available yet. Roster access alone does not authorize family information.</p>
    <label class="block text-sm font-semibold">Find an authorized player<input v-model="query" placeholder="Name or jersey" class="mt-1 w-full min-h-11 rounded-lg border border-slate-600 bg-slate-950 p-3"/></label>
    <p v-if="!visible.length" class="text-sm sdl-muted">No players available in the current roster view.</p>
    <article v-for="p in visible" :key="p.id" class="sdl-inset overflow-hidden">
-    <button type="button" @click="expanded=expanded===p.id?'':p.id" :aria-expanded="expanded===p.id" class="flex min-h-16 w-full items-center gap-3 p-3 text-left"><span class="grid h-11 w-11 shrink-0 place-content-center rounded-lg bg-blue-950 font-bold text-cyan-200">#{{p.jersey||'–'}}</span><span class="min-w-0 flex-1"><strong class="block break-words">{{p.preferred_name||'Player'}}</strong><small class="text-slate-400">{{p.team_name||'Authorized team'}}</small></span><span class="text-xs sdl-muted">Status unavailable</span></button>
-    <div v-if="expanded===p.id" class="space-y-3 border-t border-slate-700 p-3">
-     <p class="text-sm font-semibold">Associated guardians</p><p class="text-sm sdl-muted">Not available. This does not mean there are no linked guardians.</p>
-     <fieldset disabled class="space-y-3 opacity-70"><legend class="mb-2 text-sm font-bold">New guardian invitation · awaiting service</legend>
-      <label class="block text-sm">Guardian name<input class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3" autocomplete="off"/></label>
-      <label class="block text-sm">Email address<input type="email" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3" autocomplete="off"/></label>
-      <label class="block text-sm">Relationship<select class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3"><option>Choose relationship</option><option>Parent</option><option>Legal guardian</option></select></label>
-      <label class="block text-sm">Mobile number (optional)<input type="tel" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3" autocomplete="off"/></label>
-      <p class="text-xs sdl-muted">Additional children require verified eligibility. Multiple guardians are supported by the planned service.</p>
-      <div class="grid grid-cols-2 gap-2"><button type="button" class="sdl-primary px-2 py-2 text-sm">Generate invitation</button><button type="button" class="sdl-secondary px-2 py-2 text-sm">Send by email</button><button type="button" class="sdl-secondary px-2 py-2 text-sm">Copy link</button><button type="button" class="sdl-secondary px-2 py-2 text-sm">Share on WhatsApp</button><button type="button" class="sdl-secondary px-2 py-2 text-sm">Resend</button><button type="button" class="sdl-secondary px-2 py-2 text-sm">Revoke pending</button><button type="button" class="sdl-secondary col-span-2 px-2 py-2 text-sm">Request association correction</button></div>
-     </fieldset>
+    <div class="flex items-center gap-2 p-2"><input v-model="selected" type="checkbox" :value="p.id" :aria-label="'Select '+p.preferred_name" :disabled="busy||(!selected.includes(p.id)&&selected.length>=10)" class="h-5 w-5 shrink-0"/><button type="button" @click="showPlayer(p.id)" :disabled="busy" :aria-expanded="expanded===p.id" class="flex min-h-14 min-w-0 flex-1 items-center gap-3 p-2 text-left"><span class="grid h-11 w-11 shrink-0 place-content-center rounded-lg bg-blue-950 font-bold text-cyan-200">#{{p.jersey||'–'}}</span><span class="min-w-0 flex-1"><strong class="block break-words">{{p.preferred_name||'Player'}}</strong><small class="text-slate-400">{{invitationLabel(p)}}</small></span></button></div>
+    <div v-if="expanded===p.id" class="space-y-3 border-t border-slate-700 p-3"><p class="text-sm font-semibold">Associated guardians</p>
+     <p v-if="!statusByPlayer[p.id]" class="text-sm sdl-muted">Guardian status not available.</p><p v-else-if="!statusByPlayer[p.id].length" class="text-sm sdl-muted">No associated guardians returned for this player.</p>
+     <div v-for="g in statusByPlayer[p.id]||[]" :key="g.guardian_id" class="sdl-panel p-3"><p class="font-semibold">{{g.name}}</p><p class="text-xs sdl-muted">{{g.relationship}} · {{g.status}}{{g.team_restricted?' · Team restricted':''}}</p><button type="button" :disabled="busy||writeUncertain" @click="review={id:g.guardian_id,reason:''}" class="sdl-secondary mt-2 px-3 py-2 text-sm">Request association review</button></div>
+     <form v-if="review" @submit.prevent="sendReview" class="space-y-2"><label class="block text-sm">Review reason<textarea v-model="review.reason" required maxlength="500" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 p-3"></textarea></label><button type="submit" :disabled="busy||writeUncertain||!review.reason.trim()" class="sdl-primary px-3 py-2 text-sm">Submit review request</button><button type="button" @click="review=null" class="sdl-secondary ml-2 px-3 py-2">Cancel</button></form>
     </div>
    </article>
-   <p class="text-xs sdl-muted">Planned invitation states: Not invited · Pending · Registered and linked · Expired · Revoked. No state is inferred from roster membership.</p>
+   <form @submit.prevent="issue" class="sdl-inset space-y-3 p-3"><h3 class="font-bold">New guardian invitation</h3><p class="text-sm sdl-muted">{{selected.length}} selected · Choose up to 10 players from this team.</p>
+    <label class="block text-sm">Guardian name<input v-model="form.name" required maxlength="120" :disabled="busy" autocomplete="off" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3"/></label>
+    <label class="block text-sm">Email address<input v-model="form.email" type="email" required maxlength="254" :disabled="busy" autocomplete="off" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3"/></label>
+    <label class="block text-sm">Relationship<select v-model="form.relationship" :disabled="busy" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3"><option value="parent">Parent</option><option value="guardian">Legal guardian</option></select></label>
+    <label class="block text-sm">Mobile number (optional, international)<input v-model="form.mobile" type="tel" placeholder="+852..." :disabled="busy" autocomplete="off" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3"/></label>
+    <button type="submit" :disabled="busy||writeUncertain||!eligible||!listReady||!form.name.trim()||!form.email.trim()" class="sdl-primary w-full px-3 py-3 disabled:opacity-50">Generate private invitation</button><button type="button" disabled class="sdl-secondary w-full px-3 py-2 opacity-60">Send by email · unavailable</button>
+   </form>
+   <div v-if="link" class="sdl-panel space-y-2 p-3"><p class="text-sm font-semibold break-all">Private link for {{linkRecipient}}</p><input :value="link" readonly aria-label="Private invitation link" class="w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm"/><button type="button" @click="copyLink" class="sdl-primary px-4 py-2">Copy link</button><a :href="'https://wa.me/?text='+encodeURIComponent('Private Sideline Diary invitation. Sign in with your invited email: '+link)" target="_blank" rel="noopener noreferrer" class="sdl-secondary inline-block px-4 py-2">Share on WhatsApp</a><p class="text-xs sdl-muted">Copy before refreshing; raw tokens are not returned in invitation history.</p></div>
+   <div class="flex flex-wrap items-center gap-2"><h3 class="mr-auto font-bold">Invitation history</h3><button type="button" @click="loadList()" :disabled="busy" class="sdl-secondary px-3 py-2 text-sm">Refresh invitations</button></div>
+   <p v-if="!listReady" class="text-sm sdl-muted">Refresh to retrieve current invitation states.</p><p v-else-if="!invites.length" class="text-sm sdl-muted">No invitations returned for this team.</p>
+   <article v-for="i in invites" :key="i.id" class="sdl-inset space-y-2 p-3 text-sm"><p class="font-bold break-words">{{i.name}} · {{states[i.status]}}</p><p class="break-all">{{i.email}}</p><p class="text-xs sdl-muted">{{i.players.map(p=>p.name).join(', ')}} · Expires {{i.expires_at}}</p><p v-if="i.dispute_reason" class="break-words">{{i.dispute_reason}}</p><p v-for="p in i.players.filter(p=>p.association_status)" :key="p.id" class="text-xs">{{p.name}} · Association {{p.association_status}}</p>
+    <div v-if="i.status==='pending'" class="flex flex-wrap gap-2"><button type="button" @click="ask('rotate',i)" :disabled="busy||writeUncertain||!listReady" class="sdl-secondary px-3 py-2">Replace link / resend manually</button><button type="button" @click="ask('revoke',i)" :disabled="busy||writeUncertain||!listReady" class="sdl-secondary px-3 py-2">Revoke pending</button></div>
+    <button v-else-if="['expired','needs_review','requires_reissue'].includes(i.status)" type="button" @click="ask('revoke',i)" :disabled="busy||writeUncertain||!listReady" class="sdl-secondary px-3 py-2">Revoke before reissue</button>
+   </article>
+   <button v-if="cursor" type="button" @click="loadList(true)" :disabled="busy" class="sdl-secondary px-3 py-2">Load more invitations</button>
+   <div v-if="confirmation" class="sdl-panel space-y-2 p-3" role="group" aria-label="Confirm invitation change"><p>{{confirmation.kind==='rotate'?'Replace the link? The old token stops working.':'Revoke this invitation? Existing guardian links will not be removed.'}}</p><button type="button" @click="commit" :disabled="busy" class="sdl-primary px-3 py-2">Confirm change</button><button type="button" @click="confirmation=null" class="sdl-secondary ml-2 px-3 py-2">Cancel</button></div>
+   <p v-if="busy" role="status" class="text-sm">Working securely…</p><p v-if="error" role="alert" class="text-sm text-rose-300">{{error}}</p><p v-if="notice" role="status" class="text-sm text-emerald-300">{{notice}}</p>
+   </template>
   </section>
  </details>`
 };
@@ -59,7 +107,7 @@ export const AccountFamilyPanel={
   <section class="sdl-panel space-y-3 p-4" aria-label="My children"><h2 class="sdl-section-title">My children</h2><p v-if="loading" role="status" class="text-sm sdl-muted">Loading available family profiles…</p>
    <article v-for="p in players" :key="p.id" class="sdl-inset p-3"><p class="font-bold">{{p.preferred_name||'Player'}}</p><p class="text-xs sdl-muted">#{{p.jersey||'–'}} · {{p.team_name||'Team not available'}} · {{relationship(p)}}</p></article>
    <p v-if="!loading&&!players.length" class="text-sm sdl-muted">No linked player profiles are available in this workspace. Switch to Family if available.</p>
-   <p class="text-sm sdl-muted">Pending invitations: unavailable until the invitation service is connected.</p><button type="button" disabled class="sdl-secondary px-3 py-2 text-sm opacity-60">Request family association correction</button>
+   <p class="text-sm sdl-muted">To accept an additional child, open the private invitation link from your Team Manager.</p><button type="button" disabled class="sdl-secondary px-3 py-2 text-sm opacity-60">Request family association correction</button>
   </section>
   <section class="sdl-panel space-y-2 p-4" aria-label="Privacy and consent overview"><h2 class="sdl-section-title">Privacy and consent</h2><p class="text-sm sdl-muted">Account access, guardian association and optional media sharing are separate. Existing media consent controls remain available in your authorized Family workspace.</p><p class="text-xs sdl-muted">The new account privacy notice and correction service await approved backend integration.</p></section>
  </div>`

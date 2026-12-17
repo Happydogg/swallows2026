@@ -117,7 +117,7 @@ createApp({
       }
     });
     const guardianService=markRaw(createGuardianOnboardingService({client:supabaseClient,captureSession:auth.captureInvitationSession,isCurrentSession:auth.isCurrentInvitationSession}));
-    const guardianInvitation=useGuardianInvitation({auth,service:guardianService,onLinked:async()=>{pendingInvitation.value=false;await auth.reloadMemberships();if(auth.isVerifiedGuardian.value&&!auth.authError.value){requestedWorkspace.value='family';activeTab.value='home';await loadWorkspace();}}});
+    const guardianInvitation=useGuardianInvitation({auth,service:guardianService,onLinked:async()=>{const before=auth.captureIdentity();pendingInvitation.value=false;await auth.reloadMemberships();const after=auth.captureIdentity();if(before.userId===after.userId&&before.version===after.version&&auth.isVerifiedGuardian.value&&!auth.authError.value){requestedWorkspace.value='family';activeTab.value='home';await loadWorkspace();}}});
     const avatarManager = useAvatarManager({auth, filterRows: rows => {
       const visible = new Set((workspaceMode.value === 'admin' ? managedRoster.rows.value : visibleStagingPlayers.value).map(row => row.id));
       return rows.filter(row => visible.has(row.id));
