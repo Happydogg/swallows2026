@@ -1,0 +1,64 @@
+name: BRAND-01B isolated verification
+on:
+  push:
+    branches: [task/sdl-ux-003-brand-01b-verify]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0da8fee89f4d7ce376fe2b454f8ce6a9a5d6816a
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.0'
+      - run: npm ci --ignore-scripts
+      - name: Focused brand/export tests
+        id: brand
+        run: node --test tests/brand01b.test.mjs tests/stagingFrontend.test.mjs
+      - name: Static build
+        if: always() && steps.brand.outcome != 'skipped'
+        run: npm run build:staging
+      - name: Video and Vue regression
+        if: always() && steps.brand.outcome != 'skipped'
+        run: npm run test:videos
+      - name: Install existing Worker build dependencies
+        id: workerdeps
+        if: always() && steps.brand.outcome != 'skipped'
+        run: npm ci --ignore-scripts --prefix backend/worker
+      - name: Local Worker package verification (no deployment)
+        id: worker
+        if: steps.workerdeps.outcome == 'success'
+        run: npm run check:worker
+      - name: Complete repository regression
+        if: steps.worker.outcome == 'success'
+        run: npm test
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0da8fee89f4d7ce376fe2b454f8ce6a9a5d6816a
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.0'
+      - run: npm ci --ignore-scripts
+      - run: npm install --ignore-scripts --no-save --package-lock=false tailwindcss@3.4.17 playwright-core@1.56.1
+      - name: Compile local Tailwind utility CSS
+        run: |
+          printf '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n' > /tmp/brand01b-tailwind.css
+          ./node_modules/.bin/tailwindcss -i /tmp/brand01b-tailwind.css -o test-tailwind.css --content './index.html,./components/*.js,./tests/brand01bBrowser.mjs'
+      - name: Actual Vue component browser QA
+        run: node tests/brand01bBrowser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: brand01b-component-screenshots
+          path: brand01b-screenshots
+          retention-days: 14
