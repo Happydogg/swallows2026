@@ -15,7 +15,7 @@ BEGIN
  SELECT id INTO STRICT parent1 FROM auth.users WHERE email=b||'.parent.a1@example.com';
  SELECT id INTO STRICT existing_user FROM auth.users WHERE email=b||'.coach.parent@example.com';
  IF EXISTS(SELECT 1 FROM sdl_rbac_v5.onboarding_notices WHERE active) THEN RAISE EXCEPTION 'Active legal notice exists; stop'; END IF;
- IF public.sdl_004_active_club_consent(e1,g1) IS NOT NULL OR EXISTS(SELECT 1 FROM public.sdl_club_consents WHERE enrollment_id=e1 AND enrollment_generation=g1) THEN RAISE EXCEPTION 'Fresh synthetic enrollment required'; END IF;
+ IF sdl_rbac_v5.active_media_share_consent(e1,g1) IS NOT NULL OR EXISTS(SELECT 1 FROM public.sdl_club_consents WHERE enrollment_id=e1 AND enrollment_generation=g1) THEN RAISE EXCEPTION 'Fresh synthetic enrollment required'; END IF;
  digest:=encode(extensions.digest(convert_to(notice,'UTF8'),'sha256'),'hex');
  INSERT INTO sdl_rbac_v5.onboarding_notices(version,notice_text,digest,active) VALUES('qa-auth02',notice,digest,true);
  SELECT count(*) INTO stats_before FROM public.sdl_statistic_consents;
@@ -24,7 +24,7 @@ BEGIN
  sid:=gen_random_uuid(); INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,not_after) VALUES(sid,parent1,now(),now(),'aal1',now()+interval '10 minutes');
  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',parent1,'session_id',sid,'role','authenticated','aal','aal1')::text,true);
  SET LOCAL ROLE authenticated;
- PERFORM public.sdl_004_club_consent(e2,g2,false,'sdl004-clubhouse-v1');
+ PERFORM public.sdl_v5_set_media_consent(p2,g2,false,NULL);
  RESET ROLE;
  SELECT count(*) INTO publications_before FROM public.sdl_video_submissions WHERE publication_consent_id IS NOT NULL;
  sid:=gen_random_uuid(); INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,not_after) VALUES(sid,manager,now(),now(),'aal1',now()+interval '10 minutes');
@@ -56,15 +56,16 @@ BEGIN
  fail:=false; BEGIN PERFORM public.sdl_auth_onboarding_confirm_v2(tok,a,(prev->>'preview_id')::uuid,ARRAY[p1,p2],true,'QA','en',NULL,NULL); EXCEPTION WHEN invalid_parameter_value THEN fail:=true; END; IF NOT fail THEN RAISE EXCEPTION 'Missing explicit choice accepted'; END IF;
  fail:=false; BEGIN PERFORM public.sdl_auth_onboarding_confirm_v2(tok,a,(prev->>'preview_id')::uuid,ARRAY[p1],true,'QA','en',NULL,true); EXCEPTION WHEN invalid_parameter_value THEN fail:=true; END; IF NOT fail THEN RAISE EXCEPTION 'Partial child confirmation accepted'; END IF;
  RESET ROLE;
- IF public.sdl_004_active_club_consent(e1,g1) IS NOT NULL THEN RAISE EXCEPTION 'Consent activated early'; END IF;
+ IF sdl_rbac_v5.active_media_share_consent(e1,g1) IS NOT NULL THEN RAISE EXCEPTION 'Consent activated early'; END IF;
  SET LOCAL ROLE authenticated;
  res:=public.sdl_auth_onboarding_confirm_v2(tok,a,(prev->>'preview_id')::uuid,ARRAY[p1,p2],true,'QA','en',NULL,true);
  IF res->>'linked'<>'true' OR NOT public.sdl_004_session_active() OR NOT (public.sdl_auth_account_legal_status()->>'accepted')::boolean THEN RAISE EXCEPTION 'Activation or legal binding failed'; END IF;
  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(res->'video_results') j WHERE j->>'player_id'=p1::text AND j->>'status'='authorized') OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(res->'video_results') j WHERE j->>'player_id'=p2::text AND j->>'status'='review_in_settings') THEN RAISE EXCEPTION 'Incorrect sharing results: %',res->'video_results'; END IF;
  fail:=false; BEGIN PERFORM public.sdl_auth_onboarding_preview_v2(tok,a); EXCEPTION WHEN SQLSTATE 'PT409' THEN fail:=true; END; IF NOT fail THEN RAISE EXCEPTION 'Receipt replay'; END IF;
  RESET ROLE;
- IF public.sdl_004_active_club_consent(e1,g1) IS NULL OR public.sdl_004_active_club_consent(e2,g2) IS NOT NULL THEN RAISE EXCEPTION 'Consent or objection bypass'; END IF;
+ IF sdl_rbac_v5.active_media_share_consent(e1,g1) IS NULL OR sdl_rbac_v5.active_media_share_consent(e2,g2) IS NOT NULL THEN RAISE EXCEPTION 'Consent or objection bypass'; END IF;
  IF NOT EXISTS(SELECT 1 FROM sdl_rbac_v5.registration_acceptances WHERE group_id=iid AND bound_user=uid AND video_requested AND bound_at IS NOT NULL) THEN RAISE EXCEPTION 'Missing bound receipt'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.sdl_club_consents c JOIN public.sdl_club_consent_events ev ON ev.consent_id=c.id WHERE c.id=sdl_rbac_v5.active_media_share_consent(e1,g1) AND c.policy_version='sdl004-clubhouse-view-download-v2' AND c.guardian_id=uid AND ev.action='accepted' AND ev.actor=uid AND ev.details->>'view'='true' AND ev.details->>'download'='true' AND ev.details->>'synthetic_fixture'='true') THEN RAISE EXCEPTION 'Missing exact combined authorization evidence'; END IF;
  -- Declining on another registration preserves previously granted consent.
  sid:=gen_random_uuid();INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,not_after) VALUES(sid,uid2,now(),now(),'aal1',now()+interval '10 minutes');
  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',uid2,'session_id',sid,'role','authenticated','aal','aal1')::text,true);
@@ -73,7 +74,14 @@ BEGIN
  res:=public.sdl_auth_onboarding_confirm_v2(tok2,a2,(prev->>'preview_id')::uuid,ARRAY[p1],true,'QA','en',NULL,false);
  IF res->>'linked'<>'true' OR res->'video_results'->0->>'status'<>'not_requested' THEN RAISE EXCEPTION 'Decline blocked activation'; END IF;
  RESET ROLE;
- IF public.sdl_004_active_club_consent(e1,g1) IS NULL OR EXISTS(SELECT 1 FROM sdl_rbac_v5.preferences WHERE enrollment_id=e1 AND guardian=uid2 AND category='video') THEN RAISE EXCEPTION 'Decline mutated consent'; END IF;
+ IF sdl_rbac_v5.active_media_share_consent(e1,g1) IS NULL OR EXISTS(SELECT 1 FROM sdl_rbac_v5.preferences WHERE enrollment_id=e1 AND guardian=uid2 AND category='video') THEN RAISE EXCEPTION 'Decline mutated consent'; END IF;
+ -- Withdraw through current v5 settings as the verified registering guardian.
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',uid,'session_id',(SELECT id FROM auth.sessions WHERE user_id=uid LIMIT 1),'role','authenticated','aal','aal1')::text,true);
+ SET LOCAL ROLE authenticated;
+ res:=public.sdl_v5_set_media_consent(p1,g1,false,NULL);
+ IF (res->>'active')::boolean THEN RAISE EXCEPTION 'Withdrawal status still active'; END IF;
+ RESET ROLE;
+ IF sdl_rbac_v5.active_media_share_consent(e1,g1) IS NOT NULL THEN RAISE EXCEPTION 'Effective consent survived withdrawal'; END IF;
  -- Existing user records legal acceptance without changing account or role.
  sid:=gen_random_uuid();INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,not_after) VALUES(sid,existing_user,now(),now(),'aal1',now()+interval '10 minutes');
  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',existing_user,'session_id',sid,'role','authenticated','aal','aal1')::text,true);
