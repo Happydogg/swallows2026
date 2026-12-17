@@ -2,6 +2,12 @@
 
 **As of:** 2026-11-29 (latest overlay; earlier dated checkpoints preserved). **Scope:** Current GitHub branch and independently checked staging services; not a production readiness certificate.
 
+## AUTH-02 / CONSENT-02 | Owner legal and staging authorization (17 December 2026)
+
+Owner approval received 17 December 2026: completed SDL-GOV-LEGAL-01 bilingual Legal Pack v1.1 approved; coordinated AUTH-02 / CONSENT-02 staging release and synthetic testing authorized. Supersedes prior legal-approval and staging-release holds only within this scope. External professional legal review deferred, not a blocker for synthetic staging; no further drafting or broad policy reviews. SDL-GOV freezes exact approved documents, effective date and staging bundle digest using agreed serialization; SDL-004 verifies current backend, production isolation and shared-client compatibility, integrates approved bundle and candidate via reviewed coordinated migration; SDL-UX-003 integrates exact bilingual documents, mandatory acceptance and optional Clubhouse consent, coordinates UX Live/staging cutover. Focus signed synthetic tests on registration/recipient and guardian scope, existing-user login, consent/withdrawal and essential negative access/replay checks. Activate providers only after relevant functional/security checks; fail closed and contain material defects. Preserve existing accounts, functionality, rollback/forward containment and production isolation. No real-family onboarding or production release authorized. Report material defects only and prepare for pilot acceptance. No extra approval gates within this authorized scope unless material risk or scope change. Execution and hosted results remain unverified at this coordination checkpoint; exact approved legal bytes/digest must be obtained from SDL-GOV, not reconstructed.
+
+---
+
 ## Current P0 roadmap overlay | AUTH-02 / CONSENT-02 (17 December 2026)
 
 - AUTH-01 UX Live: deployed per handoff.
