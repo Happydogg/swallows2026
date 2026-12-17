@@ -1,9 +1,9 @@
 // Nonblocking existing-account legal receipt; server status remains authoritative.
-import {readNotice} from '../js/onboardingConsent02.js';
+import {readNotice,CONSENT02_RELEASE_ACCEPTED} from '../js/onboardingConsent02.js';
 import {indexLegalDocuments,LEGAL_CHECKBOXES} from '../js/legalDocuments.js';
 import {LegalDocumentReader} from './LegalDocumentReader.js';
 export const AccountLegalPanel={
- name:'AccountLegalPanel',components:{LegalDocumentReader},props:{auth:{type:Object,required:true},service:{type:Object,required:true},currentLang:{type:String,default:'en'},location:{type:String,default:'me'}},
+ name:'AccountLegalPanel',components:{LegalDocumentReader},props:{auth:{type:Object,required:true},service:{type:Object,required:true},currentLang:{type:String,default:'en'},location:{type:String,default:'me'},acceptanceAvailable:{type:Boolean,default:CONSENT02_RELEASE_ACCEPTED}},
  setup(props){
  const status=Vue.ref(null),legal=Vue.ref(null),busy=Vue.ref(false),error=Vue.ref(''),terms=Vue.ref(false),privacy=Vue.ref(false),dismissed=Vue.ref(false),reviewOpen=Vue.ref(false);
  const ready=Vue.computed(()=>!!indexLegalDocuments(legal.value)&&legal.value.version===status.value?.version&&legal.value.digest===status.value?.digest);
@@ -11,7 +11,7 @@ export const AccountLegalPanel={
  function reset(){epoch++;abort?.abort();abort=null;status.value=null;legal.value=null;busy.value=false;error.value='';terms.value=false;privacy.value=false;dismissed.value=false;reviewOpen.value=false;}
  async function run(accept=false){
   if(busy.value||!props.auth.authReady.value||props.auth.authError.value)return;
-  if(accept&&(!ready.value||!terms.value||!privacy.value||status.value?.accepted!==false))return;
+  if(accept&&(!props.acceptanceAvailable||!ready.value||!terms.value||!privacy.value||status.value?.accepted!==false))return;
   const identity=props.auth.captureInvitationSession();if(!props.auth.isCurrentInvitationSession(identity))return;
   const n=++epoch,c=new AbortController();abort=c;busy.value=true;error.value='';const timer=setTimeout(()=>c.abort(),15000);
   const current=()=>n===epoch&&!c.signal.aborted&&props.auth.isCurrentInvitationSession(identity);
@@ -44,7 +44,7 @@ export const AccountLegalPanel={
  <p v-else-if="status?.available&&!status.accepted" class="text-sm">Review and accept the current legal documents. Your existing account access is unchanged. / 請閱覽並接受現行法律文件；現有帳戶的存取權限不變。</p>
  <p v-else-if="status?.available===false" class="text-sm sdl-muted">Current legal documents are not available. / 現行法律文件暫未提供。</p>
  <div class="flex flex-wrap gap-2"><button v-if="ready" type="button" @click="reviewOpen=!reviewOpen" :aria-expanded="reviewOpen" :disabled="busy" class="sdl-secondary min-h-11 px-3 py-2 text-sm">{{reviewOpen?'Close review / 關閉':'Review documents / 閱覽文件'}}</button><button v-if="location==='home'&&!status?.accepted" type="button" @click="defer" :disabled="busy" class="sdl-secondary min-h-11 px-3 py-2 text-sm">Not now / 稍後</button></div>
- <template v-if="reviewOpen&&ready"><legal-document-reader :notice="legal" :current-lang="currentLang"></legal-document-reader><template v-if="!status.accepted"><label class="flex gap-3 py-2 text-sm"><input type="checkbox" v-model="terms" :disabled="busy" class="mt-1 h-5 w-5 shrink-0"/><span><span class="block" lang="en">{{wording.terms.en}}</span><span class="block text-xs sdl-muted" lang="zh-Hant">{{wording.terms.zh}}</span></span></label><label class="flex gap-3 py-2 text-sm"><input type="checkbox" v-model="privacy" :disabled="busy" class="mt-1 h-5 w-5 shrink-0"/><span><span class="block" lang="en">{{wording.privacy.en}}</span><span class="block text-xs sdl-muted" lang="zh-Hant">{{wording.privacy.zh}}</span></span></label><p class="text-xs sdl-muted">Legal acceptance does not grant optional video sharing. / 接受法律文件並不授予自選影片分享權限。</p><button type="button" @click="accept" :disabled="busy||!ready||!terms||!privacy" class="sdl-primary min-h-11 w-full px-3 py-2">Record acceptance / 確認接受</button></template></template>
+ <template v-if="reviewOpen&&ready"><legal-document-reader :notice="legal" :current-lang="currentLang"></legal-document-reader><template v-if="!status.accepted"><p v-if="!acceptanceAvailable" class="text-sm text-amber-300">Staging document review only. Acceptance is held pending functional verification.</p><label class="flex gap-3 py-2 text-sm"><input type="checkbox" v-model="terms" :disabled="busy||!acceptanceAvailable" class="mt-1 h-5 w-5 shrink-0"/><span><span class="block" lang="en">{{wording.terms.en}}</span><span class="block text-xs sdl-muted" lang="zh-Hant">{{wording.terms.zh}}</span></span></label><label class="flex gap-3 py-2 text-sm"><input type="checkbox" v-model="privacy" :disabled="busy||!acceptanceAvailable" class="mt-1 h-5 w-5 shrink-0"/><span><span class="block" lang="en">{{wording.privacy.en}}</span><span class="block text-xs sdl-muted" lang="zh-Hant">{{wording.privacy.zh}}</span></span></label><p class="text-xs sdl-muted">Legal acceptance does not grant optional video sharing. / 接受法律文件並不授予自選影片分享權限。</p><button type="button" @click="accept" :disabled="busy||!acceptanceAvailable||!ready||!terms||!privacy" class="sdl-primary min-h-11 w-full px-3 py-2">Record acceptance / 確認接受</button></template></template>
  <p v-if="error" role="alert" class="text-sm text-amber-300">{{error}}</p><button v-if="location==='me'||error" type="button" @click="refresh" :disabled="busy" class="sdl-secondary min-h-11 px-3 py-2">Refresh status / 重新整理</button>
  </section>`
 };

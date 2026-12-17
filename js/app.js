@@ -54,7 +54,7 @@ import {supabaseClient} from './config.js';
 import {createGuardianOnboardingService} from './guardianOnboardingService.js';
 import {useGuardianInvitation} from '../composables/useGuardianInvitation.js';
 import {AccountLegalPanel} from '../components/AccountLegalPanel.js';
-import {CONSENT02_RELEASE_ACCEPTED} from './onboardingConsent02.js';
+import {CONSENT02_RELEASE_ACCEPTED,AUTH02_LEGAL_READ_ACCEPTED} from './onboardingConsent02.js';
 import {useRegistrationAcceptance} from '../composables/useRegistrationAcceptance.js';
 import { GuardianInvitationCenter, AccountFamilyPanel } from '../components/AuthFamilyPanels.js';
 import { AppHeader } from '../components/AppHeader.js';
@@ -631,7 +631,7 @@ createApp({
     onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();guardianInvitation.reset();registration.reset();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
 
     return {
-      currentLang, t, saveLanguage, loading, isSaving, currentView, overviewTab, activeTab, workspaceMode, familyPlayers, visibleStagingPlayers, coachRosterDisplay, mediaOriginAllowed, statsFamilyCards: submissionWorkspace.cards, navigateTab, changeWorkspace, pendingInvitation, invitationEntryStatus, dismissInvitePrompt, onboardingVideoResult, auth02Available:CONSENT02_RELEASE_ACCEPTED, guardianService, registration:markRaw(registration), guardianInvitation:markRaw(guardianInvitation), searchQuery,
+      currentLang, t, saveLanguage, loading, isSaving, currentView, overviewTab, activeTab, workspaceMode, familyPlayers, visibleStagingPlayers, coachRosterDisplay, mediaOriginAllowed, statsFamilyCards: submissionWorkspace.cards, navigateTab, changeWorkspace, pendingInvitation, invitationEntryStatus, dismissInvitePrompt, onboardingVideoResult, auth02Available:AUTH02_LEGAL_READ_ACCEPTED, guardianService, registration:markRaw(registration), guardianInvitation:markRaw(guardianInvitation), searchQuery,
       selectedPlayer, players, sessions, profileHistoryLoading, profileHistoryError, drillVideos, coachRoster, coachRosterLoading, coachRosterError, selectCoachRosterPlayer, openAuthorizedPlayerVideos, openFamilyPlayerProfile, openManagedPlayerProfile, leavePlayerProfile, canEditPlayerPhoto: avatarManager.canEdit, avatarManager,
       formatImgUrl, triggerPrintReport,
       ...auth, signInAndLoad, signOutAndClear,

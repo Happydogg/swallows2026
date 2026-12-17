@@ -31,7 +31,7 @@ export const MediaConsentPanel={
   async function run(action=null){
    const id=selected.value,previous=status.value;
    if(busy.value||!authorized(id))return;
-   if(action===true)return; // New grants held until verified viewing-only contract.
+   if(action===true)return; // New grants held until signed synthetic acceptance.
    if(action===false&&!previous?.active)return;
    const identity=props.auth.captureIdentity(),epoch=++sequence;
    if(!props.auth.isCurrentIdentity(identity))return;
@@ -108,11 +108,11 @@ export const MediaConsentPanel={
     <p class="text-xs sdl-muted">Verified club for the selected child profile</p><p class="font-semibold">{{status.organization_name}}</p>
     <p class="mt-1 text-sm" :class="status.active?'text-emerald-200':'text-slate-300'">{{status.active ? 'Consent recorded · effective viewing not verified' : 'No active consent reported'}}</p>
    </div>
-   <p class="text-sm text-slate-300">Optional standing permission for private team viewing during continuous club enrollment. Private storage and statistics sharing are separate. Independently approved, explicitly published single-athlete clips require current server authorization.</p>
-   <p class="text-sm text-slate-300">Teammate downloads are not available in the MVP. Withdrawal must stop future teammate viewing and preserve authorized private family records. Previously delivered copies cannot be recalled. Leaving the club ends consent.</p>
+   <p class="text-sm text-slate-300">Optional standing permission for private team viewing and downloading during continuous club enrollment. Private storage and statistics sharing are separate. Independently approved, explicitly published single-athlete clips require current server authorization.</p>
+   <p class="text-sm text-slate-300">Authorized downloads are for private sporting and learning use only. Withdrawal must stop future teammate access and preserve authorized private family records. Previously delivered copies cannot be recalled. Leaving the club ends consent.</p>
    <p class="text-xs text-slate-400">Policy: {{status.policy_version}}</p>
    <p v-if="status.active && status.accepted_at" class="text-xs text-slate-400">Accepted: {{new Date(status.accepted_at).toLocaleString()}}</p>
-   <p class="text-sm text-amber-200">New viewing permission is unavailable pending backend verification. Existing recorded consent does not prove current Clubhouse access.</p>
+   <p class="text-sm text-amber-200">New viewing and downloading permission is held pending signed synthetic acceptance. Existing recorded consent does not prove current Clubhouse access.</p>
    <button v-if="status.active" type="button" @click="withdraw" :disabled="busy" class="sdl-secondary px-4 py-3 text-sm">Withdraw sharing consent</button>
    <details v-if="status.history.length"><summary class="cursor-pointer text-sm">Consent record history</summary><ul class="text-xs text-slate-400"><li v-for="(entry,i) in status.history" :key="i">{{entry.action}} · {{new Date(entry.at).toLocaleString()}}</li></ul></details>
   </template>
