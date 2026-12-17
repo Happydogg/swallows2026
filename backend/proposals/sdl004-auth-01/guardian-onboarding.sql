@@ -7,7 +7,7 @@ DO $preflight$ BEGIN
  IF EXISTS(SELECT 1 FROM public.sdl_guardian_invitations WHERE redeemed_at IS NULL AND revoked_at IS NULL AND expires_at>now()) THEN
   RAISE EXCEPTION 'Resolve pending legacy invitations before cutover';
  END IF;
-END $preflight$;
+END; $preflight$;
 
 CREATE TABLE sdl_rbac_v5.onboarding_groups (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -67,7 +67,7 @@ DO $acl$ DECLARE tbl text; BEGIN
   EXECUTE format('ALTER TABLE sdl_rbac_v5.%I ENABLE ROW LEVEL SECURITY',tbl);
   EXECUTE format('REVOKE ALL ON TABLE sdl_rbac_v5.%I FROM PUBLIC,anon,authenticated,service_role,supabase_auth_admin',tbl);
  END LOOP;
-END $acl$;
+END; $acl$;
 
 CREATE FUNCTION sdl_rbac_v5.onboarding_staff(p_team uuid) RETURNS boolean
 LANGUAGE sql STABLE SET search_path='' AS $$
@@ -84,6 +84,7 @@ LANGUAGE sql STABLE SET search_path='' AS $$
  JOIN public.teams t ON t.id=g.team_id AND t.organization_id=g.organization_id AND t.status='active'
  JOIN public.organizations o ON o.id=g.organization_id AND o.status='active'
  JOIN public.profiles pr ON pr.id=g.issued_by AND pr.status='active'
+ JOIN auth.users issuer ON issuer.id=g.issued_by AND issuer.deleted_at IS NULL AND (issuer.banned_until IS NULL OR issuer.banned_until<=now())
  WHERE g.id=p_group AND g.revoked_at IS NULL AND g.redeemed_at IS NULL AND g.disputed_at IS NULL AND g.expires_at>now()
  AND EXISTS(SELECT 1 FROM public.organization_memberships om WHERE om.organization_id=g.organization_id
   AND om.user_id=g.issued_by AND om.status='active' AND
@@ -108,7 +109,8 @@ DECLARE g sdl_rbac_v5.onboarding_groups; uid uuid:=auth.uid(); mail text;
 BEGIN
  IF NOT sdl_rbac_v5.session_exists() OR p_token IS NULL OR p_token!~'^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'Invitation unavailable' USING ERRCODE='42501'; END IF;
  SELECT lower(email) INTO mail FROM auth.users WHERE id=uid AND email_confirmed_at IS NOT NULL
- AND deleted_at IS NULL AND (banned_until IS NULL OR banned_until<=now()) FOR SHARE;
+ AND NOT is_anonymous AND deleted_at IS NULL AND (banned_until IS NULL OR banned_until<=now()) FOR SHARE;
+ PERFORM 1 FROM auth.sessions WHERE user_id=uid AND id=(auth.jwt()->>'session_id')::uuid AND (not_after IS NULL OR not_after>now()) FOR SHARE;
  IF mail IS NULL OR EXISTS(SELECT 1 FROM public.profiles WHERE id=uid AND status<>'active') THEN RAISE EXCEPTION 'Invitation unavailable' USING ERRCODE='42501'; END IF;
  SELECT * INTO g FROM sdl_rbac_v5.onboarding_groups WHERE token_hash=encode(extensions.digest(convert_to(p_token,'UTF8'),'sha256'),'hex') FOR UPDATE;
  IF g.id IS NULL OR g.target_email<>mail OR g.issued_by=uid THEN RAISE EXCEPTION 'Invitation unavailable' USING ERRCODE='42501'; END IF;
@@ -125,7 +127,7 @@ BEGIN
  IF NOT sdl_rbac_v5.session_exists() OR NOT sdl_rbac_v5.onboarding_group_valid(g.id) OR NOT sdl_rbac_v5.guardian_team_allowed(uid,g.organization_id,g.team_id)
  OR EXISTS(SELECT 1 FROM public.profiles WHERE id=uid AND status<>'active') THEN RAISE EXCEPTION 'Invitation expired, revoked or requires reissue' USING ERRCODE='PT410'; END IF;
  RETURN g;
-END $$;
+END; $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_issue(p_team uuid,p_players uuid[],p_email text,p_name text,p_relationship text,p_mobile text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -154,7 +156,7 @@ BEGIN
  END LOOP;
  IF NOT sdl_rbac_v5.onboarding_group_valid(g.id) THEN RAISE EXCEPTION 'Invitation scope changed' USING ERRCODE='PT409'; END IF;
  RETURN jsonb_build_object('id',g.id,'token',tok,'email',g.target_email,'expires_at',g.expires_at,'revision',g.revision);
-END $$;
+END; $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_list(p_team uuid,p_limit integer DEFAULT 50,p_after uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -174,7 +176,7 @@ BEGIN
  SELECT organization_id INTO org FROM public.teams WHERE id=p_team;
  PERFORM public.sdl_004_pilot_audit(NULL,org,'onboarding_invitation_list_read',NULL,jsonb_build_object('count',jsonb_array_length(result)));
  RETURN result;
-END $$;
+END; $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_rotate(p_id uuid,p_revision integer)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -192,7 +194,7 @@ BEGIN
  preview_id=NULL,preview_user=NULL,preview_session=NULL,preview_until=NULL WHERE id=g.id RETURNING * INTO g;
  PERFORM public.sdl_004_pilot_audit(NULL,g.organization_id,'onboarding_rotated',g.id,jsonb_build_object('revision',g.revision));
  RETURN jsonb_build_object('id',g.id,'token',tok,'email',g.target_email,'expires_at',g.expires_at,'revision',g.revision);
-END $$;
+END; $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_revoke(p_id uuid,p_revision integer)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -204,7 +206,7 @@ BEGIN
  UPDATE sdl_rbac_v5.onboarding_groups SET revoked_at=coalesce(revoked_at,now()),revision=revision+1,preview_id=NULL,preview_user=NULL,preview_session=NULL,preview_until=NULL WHERE id=g.id;
  UPDATE public.sdl_guardian_invitations i SET revoked_at=coalesce(i.revoked_at,now()) FROM sdl_rbac_v5.onboarding_members m WHERE m.group_id=g.id AND m.invitation_id=i.id AND i.redeemed_at IS NULL;
  PERFORM public.sdl_004_pilot_audit(NULL,g.organization_id,'onboarding_revoked',g.id,'{}');
-END $$;
+END; $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_preview(p_token text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -218,7 +220,7 @@ BEGIN
  'notice',jsonb_build_object('version',n.version,'digest',n.digest,'text',n.notice_text),
  'players',(SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.preferred_name,'jersey',p.jersey,'team',t.name,'relationship',g.relationship) ORDER BY p.id)
  FROM sdl_rbac_v5.onboarding_members m JOIN public.sdl_guardian_invitations i ON i.id=m.invitation_id JOIN public.players p ON p.id=i.player_id JOIN public.teams t ON t.id=g.team_id WHERE m.group_id=g.id));
-END $$;
+END; $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_confirm(p_token text,p_preview uuid,p_players uuid[],p_notice_version text,p_notice_digest text,p_privacy boolean,p_guardian boolean,p_name text,p_language text,p_mobile text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -244,7 +246,7 @@ BEGIN
  PERFORM 1 FROM public.profiles WHERE id=uid AND status='active' FOR SHARE;
  IF NOT FOUND OR NOT sdl_rbac_v5.session_exists() OR NOT sdl_rbac_v5.onboarding_group_valid(g.id) OR NOT sdl_rbac_v5.guardian_team_allowed(uid,g.organization_id,g.team_id) THEN RAISE EXCEPTION 'Invitation access changed' USING ERRCODE='42501'; END IF;
  INSERT INTO sdl_rbac_v5.onboarding_account_details(user_id,full_name,preferred_language,mobile) VALUES(uid,btrim(p_name),p_language,p_mobile)
- ON CONFLICT(user_id) DO UPDATE SET full_name=EXCLUDED.full_name,preferred_language=EXCLUDED.preferred_language,mobile=EXCLUDED.mobile,mobile_verified=false,updated_at=now();
+ ON CONFLICT(user_id) DO UPDATE SET full_name=EXCLUDED.full_name,preferred_language=EXCLUDED.preferred_language,mobile=coalesce(EXCLUDED.mobile,sdl_rbac_v5.onboarding_account_details.mobile),mobile_verified=false,updated_at=now();
  INSERT INTO sdl_rbac_v5.onboarding_receipts(group_id,user_id,notice_version,notice_digest,confirmed_player_ids,privacy_acknowledged,guardian_confirmed)
  VALUES(g.id,uid,n.version,n.digest,expected,true,true);
  INSERT INTO public.athlete_guardians(athlete_id,user_id,status,relationship)
@@ -257,7 +259,7 @@ BEGIN
  UPDATE sdl_rbac_v5.onboarding_groups SET redeemed_at=now(),redeemed_by=uid,preview_id=NULL,preview_user=NULL,preview_session=NULL,preview_until=NULL WHERE id=g.id;
  PERFORM public.sdl_004_pilot_audit(NULL,g.organization_id,'onboarding_confirmed',g.id,jsonb_build_object('notice_version',n.version,'player_count',cardinality(expected)));
  RETURN jsonb_build_object('linked',true,'id',g.id,'player_ids',expected);
-END $$;
+END; $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_report(p_token text,p_preview uuid,p_reason text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -268,7 +270,7 @@ BEGIN
  IF p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 1 AND 500 THEN RAISE EXCEPTION 'Correction reason required' USING ERRCODE='22023'; END IF;
  UPDATE sdl_rbac_v5.onboarding_groups SET disputed_at=now(),dispute_note=btrim(p_reason),revision=revision+1,preview_id=NULL,preview_user=NULL,preview_session=NULL,preview_until=NULL WHERE id=g.id;
  PERFORM public.sdl_004_pilot_audit(NULL,g.organization_id,'onboarding_disputed',g.id,'{}');
-END $$;
+END; $$;
 
 -- Never expose private helpers. Old issue/redeem RPCs remain available to the
 -- function owner only; old browser/Worker routes must fail closed at cutover.
@@ -303,7 +305,7 @@ BEGIN
  FROM public.players p JOIN public.athlete_guardians ag ON ag.athlete_id=p.athlete_id JOIN public.profiles pr ON pr.id=ag.user_id WHERE p.id=p_player;
  PERFORM public.sdl_004_pilot_audit(p_player,org,'onboarding_guardian_status_read',NULL,jsonb_build_object('count',jsonb_array_length(result)));
  RETURN result;
-END $$;
+END; $$;
 CREATE FUNCTION public.sdl_auth_request_guardian_review(p_team uuid,p_player uuid,p_guardian uuid,p_reason text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE rid uuid; org uuid;
@@ -314,8 +316,17 @@ BEGIN
  INSERT INTO sdl_rbac_v5.onboarding_review_requests(team_id,player_id,guardian_id,requested_by,reason) VALUES(p_team,p_player,p_guardian,auth.uid(),btrim(p_reason)) RETURNING id INTO rid;
  PERFORM public.sdl_004_pilot_audit(p_player,org,'onboarding_association_review_requested',rid,'{}');
  RETURN jsonb_build_object('id',rid,'status','needs_review');
-END $$;
+END; $$;
 REVOKE ALL ON FUNCTION sdl_rbac_v5.onboarding_staff_player(uuid,uuid),public.sdl_auth_guardian_status(uuid,uuid),public.sdl_auth_request_guardian_review(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role,supabase_auth_admin;
 GRANT EXECUTE ON FUNCTION public.sdl_auth_guardian_status(uuid,uuid),public.sdl_auth_request_guardian_review(uuid,uuid,uuid,text) TO authenticated;
+
+CREATE FUNCTION sdl_rbac_v5.onboarding_notice_immutable() RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $$
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Preserve versioned onboarding notice'; END IF;
+ IF NEW.version IS DISTINCT FROM OLD.version OR NEW.notice_text IS DISTINCT FROM OLD.notice_text OR NEW.digest IS DISTINCT FROM OLD.digest THEN RAISE EXCEPTION 'Create a new onboarding notice version'; END IF;
+ RETURN NEW;
+END; $$;
+CREATE TRIGGER onboarding_notice_immutable BEFORE UPDATE OR DELETE ON sdl_rbac_v5.onboarding_notices FOR EACH ROW EXECUTE FUNCTION sdl_rbac_v5.onboarding_notice_immutable();
+REVOKE ALL ON FUNCTION sdl_rbac_v5.onboarding_notice_immutable() FROM PUBLIC,anon,authenticated,service_role,supabase_auth_admin;
 
 COMMIT;
