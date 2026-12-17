@@ -114,21 +114,24 @@ BEGIN
  payload:=public.sdl_auth_onboarding_confirm(p_token,p_preview,p_players,a.notice_version,a.notice_digest,true,true,p_name,p_language,p_mobile);
  INSERT INTO sdl_rbac_v5.account_legal_receipts(user_id,notice_version,notice_digest,accepted_at,registration_id)
  VALUES(uid,a.notice_version,a.notice_digest,a.accepted_at,a.id) ON CONFLICT(user_id,notice_version) DO NOTHING;
- -- Enrollment locks and original consent RPC preserve existing governance.
+ -- Enrollment locks and effective v5 view/download RPC preserve existing governance.
+ -- Do not bypass the synthetic fixture boundary. Non-fixture choices are recorded
+ -- as requested but ineffective, pending an independently approved release.
  -- Declining is not a withdrawal: do not create an objection or alter prior consent.
  FOR child IN SELECT DISTINCT i.enrollment_id,i.enrollment_generation,i.athlete_id,i.organization_id,i.player_id FROM sdl_rbac_v5.onboarding_members m
  JOIN public.sdl_guardian_invitations i ON i.id=m.invitation_id WHERE m.group_id=a.group_id ORDER BY i.enrollment_id,i.player_id LOOP
   result:='not_requested';
   IF p_video THEN
    PERFORM 1 FROM public.sdl_club_enrollments WHERE id=child.enrollment_id FOR UPDATE;
-   IF public.sdl_004_active_club_consent(child.enrollment_id,child.enrollment_generation) IS NOT NULL THEN result:='already_authorized';
+   IF NOT sdl_rbac_v5.staging_media_fixture(child.player_id,child.enrollment_id,child.enrollment_generation) THEN result:='review_in_settings';
+   ELSIF sdl_rbac_v5.active_media_share_consent(child.enrollment_id,child.enrollment_generation) IS NOT NULL THEN result:='already_authorized';
    ELSIF sdl_rbac_v5.has_unresolved_objection(child.athlete_id,child.organization_id,'video')
     OR EXISTS(SELECT 1 FROM sdl_rbac_v5.preferences p WHERE p.enrollment_id=child.enrollment_id AND p.generation=child.enrollment_generation AND p.category='video' AND NOT p.accepted)
     OR EXISTS(SELECT 1 FROM public.sdl_club_consents c WHERE c.enrollment_id=child.enrollment_id AND c.enrollment_generation=child.enrollment_generation AND (c.withdrawn_at IS NOT NULL OR c.invalidated_at IS NOT NULL))
     OR NOT sdl_rbac_v5.guardian_participates(uid,child.player_id) THEN result:='review_in_settings';
    ELSE
-    PERFORM public.sdl_004_club_consent(child.enrollment_id,child.enrollment_generation,true,'sdl004-clubhouse-v1');
-    result:=CASE WHEN public.sdl_004_active_club_consent(child.enrollment_id,child.enrollment_generation) IS NOT NULL THEN 'authorized' ELSE 'review_in_settings' END;
+    PERFORM public.sdl_v5_set_media_consent(child.player_id,child.enrollment_generation,true,'sdl004-clubhouse-view-download-v2');
+    result:=CASE WHEN sdl_rbac_v5.active_media_share_consent(child.enrollment_id,child.enrollment_generation) IS NOT NULL THEN 'authorized' ELSE 'review_in_settings' END;
    END IF;
   END IF;
   outcomes:=outcomes||jsonb_build_array(jsonb_build_object('player_id',child.player_id,'status',result));
