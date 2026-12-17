@@ -101,7 +101,7 @@ BEGIN
  payload:=public.sdl_auth_onboarding_preview(p_token);
  IF payload->'notice'->>'version' IS DISTINCT FROM a.notice_version OR payload->'notice'->>'digest' IS DISTINCT FROM a.notice_digest THEN RAISE EXCEPTION 'Refresh registration acceptance' USING ERRCODE='PT409'; END IF;
  UPDATE sdl_rbac_v5.registration_acceptances SET preview_id=(payload->>'preview_id')::uuid,preview_user=auth.uid(),preview_session=(auth.jwt()->>'session_id')::uuid WHERE id=a.id;
- RETURN payload;
+ RETURN payload||jsonb_build_object('club',(SELECT jsonb_build_object('id',o.id,'name',o.name) FROM sdl_rbac_v5.onboarding_groups g JOIN public.organizations o ON o.id=g.organization_id WHERE g.id=a.group_id));
 END; $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_confirm_v2(p_token text,p_acceptance text,p_preview uuid,p_players uuid[],p_guardian boolean,p_name text,p_language text,p_mobile text,p_video boolean)
