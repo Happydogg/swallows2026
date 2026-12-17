@@ -188,7 +188,7 @@ export const PlayerProfile = {
 
   <!-- SDL-005: A server-authorized private video room replaces legacy card URLs
        in staging. Keep the original video gallery as a fallback when no slot is supplied. -->
-  <section v-if="section==='Videos'" class="sd-dark-region sd-dark-card no-print" aria-label="Profile videos">
+  <section v-if="section==='Videos'" class="no-print" aria-label="Profile videos">
   <slot name="private-media">
   <!-- STAGE 1: Video Analysis & Drill Clips Gallery -->
   <div class="bg-slate-800/50 border border-slate-700 rounded-xl p-5 no-print space-y-4">

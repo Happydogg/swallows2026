@@ -320,7 +320,7 @@
           :fixed-player-id="selectedPlayer.id" @updated="refreshPerformanceHistory"></performance-workspace>
       </template>
       <template #private-media>
-        <private-media-panel class="sd-dark-region sd-dark-card" v-if="activeTab === 'team' && mediaOriginAllowed && privateMediaController.mediaPlayers.value.some(row => row.id === selectedPlayer.id)"
+        <private-media-panel v-if="activeTab === 'team' && mediaOriginAllowed && privateMediaController.mediaPlayers.value.some(row => row.id === selectedPlayer.id)"
           :controller="privateMediaController" :profile-player-id="selectedPlayer.id"></private-media-panel>
         <p v-else class="rounded-xl border border-slate-700 bg-slate-900 p-4 text-sm text-slate-300">
           Private videos require an authorized player and staging session.
@@ -412,7 +412,7 @@
     ></player-form-modal>
 
     <!-- MODAL: Upload Drill Video (Stage 1) -->
-    <upload-video-modal class="sd-dark-region" v-if="showUploadVideoModal && isCoach && activePlayerForVideo"
+    <upload-video-modal v-if="showUploadVideoModal && isCoach && activePlayerForVideo"
       :t="t" :active-player-for-video="activePlayerForVideo" :get-player-display-name="getPlayerDisplayName"
       :new-drill-video="newDrillVideo" :is-uploading-video="isUploadingVideo" :selected-video-file="selectedVideoFile"
       @pick-file="handleVideoFilePick($event)" @submit="uploadDrillVideo"
@@ -431,7 +431,7 @@
     <!-- ================================================================= -->
     <!-- STAGE 2: DUGOUT AR VIDEO ANALYZER MODAL                           -->
     <!-- ================================================================= -->
-    <ar-analyzer-modal class="sd-dark-region" v-if="activeAnalyzerVideo" :t="t"
+    <ar-analyzer-modal v-if="activeAnalyzerVideo" :t="t"
       :controller="analyzerController"></ar-analyzer-modal>
 
       </app-shell>

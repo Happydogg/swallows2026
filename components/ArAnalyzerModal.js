@@ -13,7 +13,7 @@ export const ArAnalyzerModal = {
     return { ...c, setVideoElement, setCanvasElement };
    },
   template: `
-  <div class="fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-between p-2 sm:p-4 select-none overflow-hidden">
+  <div class="sd-analyzer fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-between p-2 sm:p-4 select-none overflow-hidden">
     <!-- Top Bar -->
     <div class="w-full max-w-6xl flex items-center justify-between px-3 py-2 text-white z-10">
       <button @click="closeAnalyzer" class="flex items-center gap-1.5 text-sm font-semibold hover:text-amber-400 transition-colors">
@@ -30,7 +30,7 @@ export const ArAnalyzerModal = {
     </div>
 
     <!-- Stage & HUD (Adaptive for 9:16 Vertical and 16:9 Landscape) -->
-    <div class="relative w-full max-w-5xl h-[65vh] sm:h-[72vh] bg-neutral-950 rounded-2xl overflow-hidden shadow-2xl flex items-center justify-center border border-white/10">
+    <div class="sd-footage-stage relative w-full max-w-5xl h-[65vh] sm:h-[72vh] bg-neutral-950 rounded-2xl overflow-hidden shadow-2xl flex items-center justify-center border border-white/10">
       <div class="relative max-w-full max-h-full flex items-center justify-center">
         <video 
           :ref="setVideoElement" 
@@ -50,7 +50,7 @@ export const ArAnalyzerModal = {
       <div class="absolute left-2 sm:left-4 top-2 sm:top-4 z-30 flex flex-col items-start gap-2 select-none pointer-events-auto">
         <!-- Main Floating Pill -->
         <div @click="isHudExpanded = !isHudExpanded"
-             class="bg-slate-950/85 hover:bg-slate-900/90 active:scale-95 backdrop-blur-md border border-white/20 hover:border-amber-400/60 shadow-xl rounded-full px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-all touch-manipulation">
+             class="sd-hud-card bg-slate-950/85 hover:bg-slate-900/90 active:scale-95 backdrop-blur-md border border-white/20 hover:border-amber-400/60 shadow-xl rounded-full px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-all touch-manipulation">
           <!-- Velocity -->
           <div class="flex items-center gap-1 font-mono">
             <span class="text-xs text-amber-400">Wrist estimate</span>
@@ -78,7 +78,7 @@ export const ArAnalyzerModal = {
 
         <!-- Expandable Secondary Card (Only opens on tap) -->
         <div v-if="isHudExpanded" 
-             class="bg-slate-950/95 backdrop-blur-xl border border-white/20 rounded-2xl p-3 shadow-2xl w-60 sm:w-64 text-xs font-mono space-y-2 animate-in fade-in zoom-in-95 duration-150">
+             class="sd-hud-card bg-slate-950/95 backdrop-blur-xl border border-white/20 rounded-2xl p-3 shadow-2xl w-60 sm:w-64 text-xs font-mono space-y-2 animate-in fade-in zoom-in-95 duration-150">
           <div class="flex items-center justify-between pb-1.5 border-b border-slate-800 text-[10px] text-slate-400 font-bold uppercase tracking-wider">
             <span>Experimental 2D pose estimates</span>
             <span class="text-amber-400">Frame {{ currentFrameIndex }}</span>

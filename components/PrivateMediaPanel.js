@@ -114,7 +114,7 @@ export const PrivateMediaPanel = {
               <span>{{ mediaThumbnailBusy[item.id] ? 'Loading preview…' :
                 mediaThumbnailFailed[item.id] ? 'Preview unavailable' : 'Preparing preview…' }}</span>
             </div>
-            <span class="absolute inset-0 flex items-center justify-center bg-black/20 transition hover:bg-black/40" aria-hidden="true">
+            <span class="sd-media-play-overlay absolute inset-0 flex items-center justify-center bg-black/20 transition hover:bg-black/40" aria-hidden="true">
               <span class="flex h-11 w-11 items-center justify-center rounded-full border border-cyan-200/70 bg-slate-950/70 text-xl text-cyan-200 shadow-lg">▶</span>
             </span>
           </button>
