@@ -35,7 +35,7 @@ export const LoginLanding = {
       <div class="pointer-events-none absolute -bottom-32 right-10 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl" aria-hidden="true"></div>
       <div class="relative grid grid-cols-1 lg:grid-cols-12">
         <!-- The sign-in form comes first on a phone; the story panel leads on tablet/desktop. -->
-        <div class="order-2 border-t border-slate-700/70 px-5 py-6 sm:px-8 lg:order-1 lg:col-span-7 lg:border-r lg:border-t-0 lg:p-10">
+        <div class="sd-login-story order-2 border-t border-slate-700/70 px-5 py-6 sm:px-8 lg:order-1 lg:col-span-7 lg:border-r lg:border-t-0 lg:p-10">
           <div class="hidden items-center justify-between lg:flex">
             <div class="flex items-center gap-3">
               <picture class="sd-brand-story"><img src="./assets/brand/horizontal-dark.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
