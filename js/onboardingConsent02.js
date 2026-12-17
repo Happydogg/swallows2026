@@ -47,7 +47,7 @@ export async function applyConfirmedVideoIntents({releaseAccepted=false,auth,ser
  if(!receipt||receipt.linked!==true||!Array.isArray(receipt.player_ids)||!current()){result.unconfirmed=intents.length;return result;}
  for(const intent of intents){
   const eligible=()=>current()&&receipt.player_ids.includes(intent.playerId)&&getPlayers().some(p=>p.id===intent.playerId&&p.athlete_id===intent.athleteId)&&auth.guardianLinks.value.some(l=>l.athlete_id===intent.athleteId&&l.status==='verified');
-  const matches=s=>s?.player_id===intent.playerId&&s.generation===intent.generation&&s.organization_name===intent.organizationName&&(!s.organization_id||s.organization_id===intent.organizationId)&&s.policy_version===intent.policyVersion&&intent.policyVersion===VIDEO_CONSENT_POLICY&&typeof s.active==='boolean'&&typeof s.can_accept==='boolean';
+  const matches=s=>s?.player_id===intent.playerId&&s.generation===intent.generation&&s.organization_name===intent.organizationName&&s.organization_id===intent.organizationId&&s.policy_version===intent.policyVersion&&intent.policyVersion===VIDEO_CONSENT_POLICY&&typeof s.active==='boolean'&&typeof s.can_accept==='boolean';
   if(!eligible()){result.unconfirmed++;continue;}
   try{
    const status=await service.mediaConsent(intent.playerId,{signal});

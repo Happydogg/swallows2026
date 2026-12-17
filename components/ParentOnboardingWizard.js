@@ -12,7 +12,7 @@ export const ParentOnboardingWizard={
   const noticeReady=Vue.computed(()=>props.legalBundle?.version==='1.1'&&props.legalBundle.noticeVersion===props.privacyNotice?.version&&props.legalBundle.noticeDigest===props.privacyNotice?.digest&&!!props.legalBundle.terms?.text&&!!props.legalBundle.privacy?.text&&!!props.legalBundle.guardianDeclaration);
   const availableVideoOptions=Vue.computed(()=>props.videoPolicy?.version==='sdl004-clubhouse-view-download-v2'?props.videoOptions.filter(o=>selected.value.includes(o.playerId)):[]);
   const reset=()=>{step.value=1;selected.value=[];name.value=props.proposal?.status==='verified'&&!props.proposal.existingProfile?String(props.proposal.suggestedName||''):'';country.value='+852';mobile.value='';language.value='en';guardian.value=false;privacy.value=false;terms.value=false;videoSelected.value=[];};
-  Vue.watch([()=>props.accountEmail,()=>props.proposal,()=>props.legalBundle,()=>props.videoPolicy],reset,{flush:'sync'});
+  Vue.watch([()=>props.accountEmail,()=>props.proposal,()=>props.legalBundle,()=>props.videoPolicy,()=>props.videoOptions],reset,{flush:'sync'});
   Vue.watch(verified,ok=>{if(!ok)reset();},{flush:'sync'});
   const correctSelection=Vue.computed(()=>verified.value&&selected.value.length===props.proposal.children.length&&props.proposal.children.every(c=>selected.value.includes(c.id)));
   const profileValid=Vue.computed(()=>existing.value||!!name.value.trim()&&name.value.trim().length<=120&&(!mobile.value.trim()||/^\+[1-9][0-9]{7,14}$/.test(country.value+mobile.value.replace(/\D/g,''))));
