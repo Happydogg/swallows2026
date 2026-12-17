@@ -1,0 +1,306 @@
+{
+  "preview_cases": [
+    {
+      "width": 320,
+      "theme": "light",
+      "role": "Coach",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 320,
+      "theme": "light",
+      "role": "Guardian",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 320,
+      "theme": "dark",
+      "role": "Coach",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 320,
+      "theme": "dark",
+      "role": "Guardian",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "role": "Coach",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "role": "Guardian",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "role": "Coach",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "role": "Guardian",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "role": "Coach",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "role": "Guardian",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "role": "Coach",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "role": "Guardian",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 1365,
+      "theme": "light",
+      "role": "Coach",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 1365,
+      "theme": "light",
+      "role": "Guardian",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 1365,
+      "theme": "dark",
+      "role": "Coach",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    },
+    {
+      "width": 1365,
+      "theme": "dark",
+      "role": "Guardian",
+      "no_overflow": true,
+      "touch_height_min": 44,
+      "role_toggle": true,
+      "detail_toggle": true,
+      "images": true
+    }
+  ],
+  "contrast_cases": [
+    {
+      "theme": "light",
+      "fg": "text",
+      "bg": "bg",
+      "ratio": 13.16,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "fg": "text",
+      "bg": "surface",
+      "ratio": 14.32,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "fg": "muted",
+      "bg": "bg",
+      "ratio": 5.63,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "fg": "muted",
+      "bg": "surface",
+      "ratio": 6.13,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "fg": "positive",
+      "bg": "surface",
+      "ratio": 6.43,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "fg": "warning",
+      "bg": "surface",
+      "ratio": 6.46,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "fg": "negative",
+      "bg": "surface",
+      "ratio": 7.29,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "fg": "on-accent",
+      "bg": "accent",
+      "ratio": 6.43,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "fg": "control-line",
+      "bg": "surface",
+      "ratio": 3.85,
+      "threshold": 3
+    },
+    {
+      "theme": "light",
+      "fg": "focus",
+      "bg": "surface",
+      "ratio": 6.43,
+      "threshold": 3
+    },
+    {
+      "theme": "dark",
+      "fg": "text",
+      "bg": "bg",
+      "ratio": 16.2,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "fg": "text",
+      "bg": "surface",
+      "ratio": 14.87,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "fg": "muted",
+      "bg": "bg",
+      "ratio": 9.81,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "fg": "muted",
+      "bg": "surface",
+      "ratio": 9.01,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "fg": "positive",
+      "bg": "surface",
+      "ratio": 9.85,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "fg": "warning",
+      "bg": "surface",
+      "ratio": 10.97,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "fg": "negative",
+      "bg": "surface",
+      "ratio": 8.51,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "fg": "on-accent",
+      "bg": "accent",
+      "ratio": 9.01,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "fg": "control-line",
+      "bg": "surface",
+      "ratio": 5.32,
+      "threshold": 3
+    },
+    {
+      "theme": "dark",
+      "fg": "focus",
+      "bg": "surface",
+      "ratio": 9.85,
+      "threshold": 3
+    }
+  ]
+}
