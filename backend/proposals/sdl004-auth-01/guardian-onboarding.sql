@@ -153,24 +153,28 @@ BEGIN
   INSERT INTO sdl_rbac_v5.onboarding_members(group_id,invitation_id) VALUES(g.id,(issued->>'id')::uuid);
  END LOOP;
  IF NOT sdl_rbac_v5.onboarding_group_valid(g.id) THEN RAISE EXCEPTION 'Invitation scope changed' USING ERRCODE='PT409'; END IF;
- RETURN jsonb_build_object('id',g.id,'token',tok,'expires_at',g.expires_at,'revision',g.revision);
+ RETURN jsonb_build_object('id',g.id,'token',tok,'email',g.target_email,'expires_at',g.expires_at,'revision',g.revision);
 END $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_list(p_team uuid,p_limit integer DEFAULT 50,p_after uuid DEFAULT NULL)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+DECLARE result jsonb; org uuid;
 BEGIN
  IF NOT sdl_rbac_v5.onboarding_staff(p_team) THEN RAISE EXCEPTION 'Team access denied' USING ERRCODE='42501'; END IF;
  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'Invalid limit' USING ERRCODE='22023'; END IF;
- RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('id',g.id,'name',g.target_name,'email',g.target_email,'relationship',g.relationship,
- 'created_at',g.created_at,'expires_at',g.expires_at,'revision',g.revision,'status',CASE WHEN g.redeemed_at IS NOT NULL THEN 'redeemed' WHEN g.revoked_at IS NOT NULL THEN 'revoked' WHEN g.disputed_at IS NOT NULL THEN 'needs_review' WHEN g.expires_at<=now() THEN 'expired' WHEN NOT sdl_rbac_v5.onboarding_group_valid(g.id) THEN 'requires_reissue' ELSE 'pending' END,
+ SELECT coalesce((SELECT jsonb_agg(jsonb_build_object('id',g.id,'name',g.target_name,'email',g.target_email,'relationship',g.relationship,
+ 'created_at',g.created_at,'expires_at',g.expires_at,'revision',g.revision,'dispute_reason',g.dispute_note,'status',CASE WHEN g.redeemed_at IS NOT NULL THEN 'redeemed' WHEN g.revoked_at IS NOT NULL THEN 'revoked' WHEN g.disputed_at IS NOT NULL THEN 'needs_review' WHEN g.expires_at<=now() THEN 'expired' WHEN NOT sdl_rbac_v5.onboarding_group_valid(g.id) THEN 'requires_reissue' ELSE 'pending' END,
  'players',(SELECT jsonb_agg(jsonb_build_object('id',i.player_id,'name',p.preferred_name,'jersey',p.jersey,'association_status',CASE WHEN g.redeemed_by IS NOT NULL THEN ag.status ELSE NULL END) ORDER BY p.id)
  FROM sdl_rbac_v5.onboarding_members m JOIN public.sdl_guardian_invitations i ON i.id=m.invitation_id JOIN public.players p ON p.id=i.player_id
  LEFT JOIN public.athlete_guardians ag ON ag.athlete_id=i.athlete_id AND ag.user_id=g.redeemed_by WHERE m.group_id=g.id AND p.organization_id=g.organization_id
  AND EXISTS(SELECT 1 FROM public.player_team_memberships pm WHERE pm.player_id=p.id AND pm.team_id=g.team_id AND pm.organization_id=g.organization_id AND pm.status='active' AND pm.end_date IS NULL AND pm.start_date<=CURRENT_DATE))) ORDER BY g.id)
  FROM (SELECT * FROM sdl_rbac_v5.onboarding_groups candidate WHERE candidate.team_id=p_team AND (p_after IS NULL OR candidate.id>p_after)
  AND NOT EXISTS(SELECT 1 FROM sdl_rbac_v5.onboarding_members m JOIN public.sdl_guardian_invitations i ON i.id=m.invitation_id WHERE m.group_id=candidate.id AND (NOT public.sdl_004_pilot_can_invite(i.player_id) OR NOT EXISTS(SELECT 1 FROM public.player_team_memberships pm WHERE pm.player_id=i.player_id AND pm.team_id=p_team AND pm.organization_id=candidate.organization_id AND pm.status='active' AND pm.start_date<=CURRENT_DATE AND pm.end_date IS NULL)))
- ORDER BY candidate.id LIMIT p_limit) g),'[]'::jsonb);
-END $$;
+ ORDER BY candidate.id LIMIT p_limit) g),'[]'::jsonb) INTO result;
+ SELECT organization_id INTO org FROM public.teams WHERE id=p_team;
+ PERFORM public.sdl_004_pilot_audit(NULL,org,'onboarding_invitation_list_read',NULL,jsonb_build_object('count',jsonb_array_length(result)));
+ RETURN result;
+END $;
 
 CREATE FUNCTION public.sdl_auth_onboarding_rotate(p_id uuid,p_revision integer)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -187,7 +191,7 @@ BEGIN
  UPDATE sdl_rbac_v5.onboarding_groups SET token_hash=encode(extensions.digest(convert_to(tok,'UTF8'),'sha256'),'hex'),revision=revision+1,last_rotated_at=now(),
  preview_id=NULL,preview_user=NULL,preview_session=NULL,preview_until=NULL WHERE id=g.id RETURNING * INTO g;
  PERFORM public.sdl_004_pilot_audit(NULL,g.organization_id,'onboarding_rotated',g.id,jsonb_build_object('revision',g.revision));
- RETURN jsonb_build_object('id',g.id,'token',tok,'expires_at',g.expires_at,'revision',g.revision);
+ RETURN jsonb_build_object('id',g.id,'token',tok,'email',g.target_email,'expires_at',g.expires_at,'revision',g.revision);
 END $$;
 
 CREATE FUNCTION public.sdl_auth_onboarding_revoke(p_id uuid,p_revision integer)
