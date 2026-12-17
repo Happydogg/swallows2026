@@ -1,0 +1,44 @@
+name: AUTH-01 Phase 2 RPC cutover verification
+on:
+  push:
+    branches: [task/sdl-ux-003-auth-01-rpc-verify]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0a54b8cd4f1519d26b6c547d465d6b9db640c13f
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.0'
+      - run: npm ci --ignore-scripts
+      - run: node --experimental-vm-modules --test tests/auth01RpcIntegration.test.mjs tests/auth01.test.mjs tests/brand01b.test.mjs tests/finalPilot.client.test.mjs
+      - run: npm run build:ux-live
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0a54b8cd4f1519d26b6c547d465d6b9db640c13f
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.0'
+      - run: npm ci --ignore-scripts
+      - run: npm install --ignore-scripts --no-save --package-lock=false tailwindcss@3.4.17 playwright-core@1.56.1
+      - run: |
+          printf '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n' > /tmp/auth-tailwind.css
+          ./node_modules/.bin/tailwindcss -i /tmp/auth-tailwind.css -o test-tailwind.css --content './index.html,./components/*.js,./tests/auth01Browser.mjs'
+      - run: node tests/auth01Browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auth01-rpc-screenshots
+          path: auth01-screenshots
+          retention-days: 14
