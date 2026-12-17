@@ -1,0 +1,46 @@
+name: Consolidated Sideline Diary verification
+on:
+  push:
+    branches: [task/sdl-ux-003-brand-complete-verify]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2b29005a142a731aa10358adcaeca20c3417a5d7
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.0'
+      - run: npm ci --ignore-scripts
+      - run: node --test tests/brand01b.test.mjs tests/stagingFrontend.test.mjs
+      - run: npm run build:ux-live
+      - run: npm run check:worker
+      - run: npm test
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2b29005a142a731aa10358adcaeca20c3417a5d7
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.0'
+      - run: npm ci --ignore-scripts
+      - run: npm install --ignore-scripts --no-save --package-lock=false tailwindcss@3.4.17 playwright-core@1.56.1
+      - run: |
+          printf '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n' > /tmp/brand-tailwind.css
+          ./node_modules/.bin/tailwindcss -i /tmp/brand-tailwind.css -o test-tailwind.css --content './index.html,./components/*.js,./tests/brandCompleteBrowser.mjs'
+      - run: node tests/brandCompleteBrowser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: brand-complete-screenshots
+          path: brand-complete-screenshots
+          retention-days: 14
