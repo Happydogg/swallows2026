@@ -48,7 +48,7 @@ export const ActionCenter={
             <span v-if="g.key==='optional'" class="block text-xs text-slate-300">Optional</span>
             <span v-if="row.description" class="block text-xs leading-relaxed text-slate-300">{{row.description}}</span>
           </span>
-          <span v-if="row.count!==null" class="shrink-0 text-lg font-black text-cyan-200" :aria-label="row.count+' pending'">{{row.count}}</span>
+          <span v-if="row.count!==null" class="shrink-0 rounded-full border border-cyan-500/30 bg-blue-950/60 px-3 py-1 text-base font-black tabular-nums text-cyan-200" :aria-label="row.count+' pending'">{{row.count}}</span>
           <span v-else-if="g.key==='attention'" class="shrink-0 text-xs text-slate-300">{{status==='loading'?'Checking…':'Unavailable'}}</span><span v-else aria-hidden="true" class="shrink-0 text-slate-300">›</span>
         </button>
       </div>

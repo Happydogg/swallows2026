@@ -90,25 +90,31 @@ export const GuardianInvitationCenter={
   </section>
  </details>`
 };
-export const AccountFamilyPanel={
+ export const AccountFamilyPanel={
  name:'AccountFamilyPanel',
  props:{user:{type:Object,required:true},auth:{type:Object,default:null},players:{type:Array,default:()=>[]},links:{type:Array,default:()=>[]},loading:Boolean},
  setup(props){
   const relationship=p=>props.links.find(l=>l.athlete_id===p.athlete_id&&l.status==='verified')?.relationship||'Not recorded';
+  const childSummary=p=>['#'+(p.jersey||'–'),p.team_name||p.position||'',relationship(p)].filter(Boolean).join(' · ');
   const emailVerified=Vue.computed(()=>Boolean(props.user.email_confirmed_at));
-  const name=Vue.computed(()=>props.user.user_metadata?.full_name||props.user.user_metadata?.name||'Not available');const google=Vue.computed(()=>props.user.identities?.some(i=>i.provider==='google')?'Connected':'Not connected');async function managePassword(){if(!props.auth)return;props.auth.loginEmail.value=props.user.email||'';await props.auth.recoverPassword();}return {relationship,emailVerified,name,google,managePassword};
+  const name=Vue.computed(()=>props.user.user_metadata?.full_name||props.user.user_metadata?.name||'Not available');const google=Vue.computed(()=>props.user.identities?.some(i=>i.provider==='google')?'Connected':'Not connected');async function managePassword(){if(!props.auth)return;props.auth.loginEmail.value=props.user.email||'';await props.auth.recoverPassword();}return {relationship,childSummary,emailVerified,name,google,managePassword};
  },
  template:`
  <div class="space-y-4" aria-label="Account and family management">
-  <section class="sdl-panel space-y-3 p-4" aria-label="My account"><h2 class="sdl-section-title">My account</h2>
-   <dl class="space-y-2 text-sm"><div><dt class="sdl-muted">Full name</dt><dd>{{name}}</dd></div><div><dt class="sdl-muted">Email</dt><dd class="break-all">{{user.email||'Not available'}} · {{emailVerified?'Verified':'Verification status unavailable'}}</dd></div><div><dt class="sdl-muted">Mobile number</dt><dd>Not available · not a login method</dd></div><div><dt class="sdl-muted">Google connection</dt><dd>{{google}}</dd></div></dl>
-   <div class="flex flex-wrap gap-2"><button v-if="auth?.providerEnabled" type="button" @click="managePassword" :disabled="auth.authBusy.value" class="sdl-secondary px-3 py-2 text-sm">Manage password</button><p v-if="auth?.authNotice.value" role="status">{{auth.authNotice.value}}</p><p v-if="auth?.authError.value" role="alert">{{auth.authError.value}}</p></div><p class="text-xs sdl-muted">Use Preferences below to change language.</p>
+  <section class="sdl-panel space-y-3 p-4 sm:p-5" aria-label="My account"><h2 class="sdl-section-title">My account</h2>
+   <dl class="grid gap-3 text-sm sm:grid-cols-2"><div class="sdl-inset p-3"><dt class="text-xs sdl-muted">Full name</dt><dd class="mt-1 font-semibold">{{name}}</dd></div><div class="sdl-inset p-3"><dt class="text-xs sdl-muted">Email</dt><dd class="mt-1 break-all font-semibold">{{user.email||'Not available'}} <span class="font-normal sdl-muted">· {{emailVerified?'Verified':'Verification status unavailable'}}</span></dd></div><div class="sdl-inset p-3"><dt class="text-xs sdl-muted">Mobile number</dt><dd class="mt-1">Not available <span class="text-xs sdl-muted">· not a login method</span></dd></div><div class="sdl-inset p-3"><dt class="text-xs sdl-muted">Google connection</dt><dd class="mt-1 font-semibold">{{google}}</dd></div></dl>
+   <div class="flex flex-wrap items-center gap-2"><button v-if="auth?.providerEnabled" type="button" @click="managePassword" :disabled="auth.authBusy.value" class="sdl-secondary px-3 py-2 text-sm font-semibold">Manage password</button><p v-if="auth?.authNotice.value" role="status" class="text-sm text-emerald-200">{{auth.authNotice.value}}</p><p v-if="auth?.authError.value" role="alert" class="text-sm text-rose-200">{{auth.authError.value}}</p></div><p class="text-xs sdl-muted">Use Preferences below to change language.</p>
   </section>
-  <section class="sdl-panel space-y-3 p-4" aria-label="My children"><h2 class="sdl-section-title">My children</h2><p v-if="loading" role="status" class="text-sm sdl-muted">Loading available family profiles…</p>
-   <article v-for="p in players" :key="p.id" class="sdl-inset p-3"><p class="font-bold">{{p.preferred_name||'Player'}}</p><p class="text-xs sdl-muted">#{{p.jersey||'–'}} · {{p.team_name||'Team not available'}} · {{relationship(p)}}</p></article>
+  <section class="sdl-panel space-y-3 p-4 sm:p-5" aria-label="My children"><h2 class="sdl-section-title">My children</h2><p v-if="loading" role="status" class="text-sm sdl-muted">Loading available family profiles…</p>
+   <div v-if="players.length" class="grid gap-2.5 sm:grid-cols-2">
+    <article v-for="p in players" :key="p.id" class="sdl-inset flex items-center gap-3 p-3">
+     <span aria-hidden="true" class="grid h-11 w-11 shrink-0 place-content-center rounded-xl bg-blue-950 font-mono text-sm font-black text-cyan-200">#{{p.jersey||'–'}}</span>
+     <div class="min-w-0 flex-1"><p class="truncate font-bold">{{p.preferred_name||'Player'}}</p><p class="mt-0.5 truncate text-xs sdl-muted">{{childSummary(p)}}</p></div>
+    </article>
+   </div>
    <p v-if="!loading&&!players.length" class="text-sm sdl-muted">No linked player profiles are available in this workspace. Switch to Family if available.</p>
-   <p class="text-sm sdl-muted">To accept an additional child, open the private invitation link from your Team Manager.</p><p class="text-sm">Contact your Team Manager to request a family association correction.</p>
+   <p class="text-sm sdl-muted">To accept an additional child, open the private invitation link from your Team Manager.</p><p class="text-xs sdl-muted">Contact your Team Manager to request a family association correction.</p>
   </section>
-  <section class="sdl-panel space-y-2 p-4" aria-label="Privacy and consent overview"><h2 class="sdl-section-title">Privacy and consent</h2><p class="text-sm sdl-muted">Account access, guardian association and optional media sharing are separate. Existing media consent controls remain available in your authorized Family workspace.</p><p class="text-xs sdl-muted">Review current legal documents in Me.</p></section>
+  <section class="sdl-panel space-y-2 p-4 sm:p-5" aria-label="Privacy and consent overview"><h2 class="sdl-section-title">Privacy and consent</h2><p class="text-sm sdl-muted">Account access, guardian association and optional media sharing are separate. Existing media consent controls remain available in your authorized Family workspace.</p><p class="text-xs sdl-muted">Review current legal documents in Me.</p></section>
  </div>`
 };

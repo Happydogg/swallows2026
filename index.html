@@ -225,6 +225,10 @@
               <div class="min-w-0"><dt class="text-xs sdl-muted">Authorized teams</dt><dd class="mt-1 text-xl font-semibold tabular-nums">{{ ordinaryTeams.length }}</dd></div>
               <div class="min-w-0"><dt class="text-xs sdl-muted">Verified guardian links</dt><dd class="mt-1 text-xl font-semibold tabular-nums">{{ guardianLinks.length }}</dd></div>
             </dl>
+            <div v-if="ordinaryOrganizations.length || ordinaryTeams.length" class="flex flex-wrap gap-2 pt-1" aria-label="Authorized clubs and teams">
+              <span v-for="org in ordinaryOrganizations" :key="'org:' + org.id" class="rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-slate-200">{{ org.name || 'Authorized club' }}</span>
+              <span v-for="team in ordinaryTeams" :key="'team:' + team.id" class="rounded-lg border border-slate-600 bg-slate-950 px-2.5 py-1 text-xs font-semibold text-cyan-200">{{ team.name || 'Authorized team' }}</span>
+            </div>
             <p class="text-xs sdl-muted">Access is determined by your verified membership and guardian links.</p>
           </div>
         </div>

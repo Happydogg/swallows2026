@@ -104,9 +104,12 @@ export const MediaConsentPanel={
   <p v-if="notice" role="status" class="text-sm text-emerald-200">{{notice}}</p>
   <button v-if="selected" type="button" @click="refresh" :disabled="busy" class="sdl-secondary px-3 py-2 text-sm">Refresh consent</button>
   <template v-if="status">
-   <div class="rounded-xl border border-slate-700 bg-slate-950/60 p-3">
-    <p class="text-xs sdl-muted">Verified club for the selected child profile</p><p class="font-semibold">{{status.organization_name}}</p>
-    <p class="mt-1 text-sm" :class="status.active?'text-emerald-200':'text-slate-300'">{{status.active ? 'Consent recorded' : 'Not sharing'}}</p>
+   <div class="sdl-inset flex flex-wrap items-center justify-between gap-2 p-3">
+    <div class="min-w-0">
+     <p class="text-xs sdl-muted">Verified club for the selected child profile</p>
+     <p class="font-semibold">{{status.organization_name}}</p>
+    </div>
+    <span class="rounded-full border px-2.5 py-1 text-xs font-semibold" :class="status.active ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200' : 'border-slate-600 bg-slate-900 text-slate-300'">{{status.active ? 'Consent recorded' : 'Not sharing'}}</span>
    </div>
    <p class="text-sm text-slate-300">Optional standing consent for this continuous club enrollment. A consent record alone does not establish effective teammate access. Private storage and statistics sharing are separate. Only independently approved, explicitly published single-athlete clips may be shared with authorized current team members.</p>
    <p class="text-sm text-slate-300">Consent includes viewing and downloading. Authorized team members may save explicitly published clips when the download feature is enabled. Withdrawal stops future teammate access and preserves authorized private records; copies already delivered cannot be remotely deleted. Leaving the club ends consent.</p>
@@ -114,10 +117,13 @@ export const MediaConsentPanel={
    <p v-if="status.active && status.accepted_at" class="text-xs text-slate-400">Accepted: {{new Date(status.accepted_at).toLocaleString()}}</p>
    <template v-if="!status.active && status.can_accept">
     <label class="flex min-h-11 items-start gap-3 rounded-xl border border-slate-600 bg-slate-950/60 p-3 text-sm"><input type="checkbox" v-model="checked" :disabled="busy" class="mt-1 h-5 w-5 shrink-0">I voluntarily authorize approved videos of this synthetic player to be viewed and downloaded by authorized current team members within this club.</label>
-    <button type="button" @click="accept" :disabled="busy || !checked" class="sdl-primary px-4 py-3 text-sm disabled:opacity-50">Grant sharing consent</button>
+    <button type="button" @click="accept" :disabled="busy || !checked" class="sdl-primary px-4 py-3 text-sm font-semibold disabled:opacity-50">Grant sharing consent</button>
    </template>
-   <p v-else-if="!status.active" class="text-sm text-amber-200">Acceptance unavailable. Check current enrollment, participation restrictions or unresolved guardian objections.</p>
-   <button v-if="status.active" type="button" @click="withdraw" :disabled="busy" class="sdl-secondary px-4 py-3 text-sm">Withdraw sharing consent</button>
+   <div v-else-if="!status.active" role="status" class="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-200">
+    <p class="font-semibold">Re-acceptance is currently unavailable for this profile.</p>
+    <p class="mt-1 text-xs">Check current enrollment, participation restrictions, or an unresolved guardian objection after withdrawal. Contact your Team Manager or Club Admin if you need this reviewed.</p>
+   </div>
+   <button v-if="status.active" type="button" @click="withdraw" :disabled="busy" class="sdl-secondary px-4 py-3 text-sm font-semibold">Withdraw sharing consent</button>
    <details v-if="status.history.length"><summary class="cursor-pointer text-sm">Consent record history</summary><ul class="text-xs text-slate-400"><li v-for="(entry,i) in status.history" :key="i">{{entry.action}} · {{new Date(entry.at).toLocaleString()}}</li></ul></details>
   </template>
  </section>`
