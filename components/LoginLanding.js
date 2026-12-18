@@ -1,6 +1,7 @@
 // AUTH-01 + Stitch Sign-In: use the existing auth controller; unsupported providers stay inert.
 import {EMAIL_OTP_MAX_LENGTH,EMAIL_OTP_PATTERN} from '../js/onboardingConsent02.js';
 import {RegistrationLegalPanel} from './RegistrationLegalPanel.js';
+import { LOGIN_HERO_PHOTO } from './loginHeroAsset.js';
 import { SUBMISSION_FEATURES_ENABLED } from '../js/config.js';
 const words={
  en:{
@@ -168,87 +169,26 @@ export const LoginLanding={
    showReset,
    label,
    selectMethod,
+   heroPhoto: LOGIN_HERO_PHOTO,
    registrationEnabled: SUBMISSION_FEATURES_ENABLED
   };
  },
  template:`
- <div class="sd-login sd-login-modern sd-auth-entry relative overflow-hidden rounded-3xl border border-white/15 text-slate-100 shadow-2xl shadow-black/50 no-print">
+ <div class="sd-login sd-login-modern sd-auth-entry relative flex min-h-screen w-full items-center justify-center overflow-x-hidden px-4 py-5 text-slate-100 lg:p-8 no-print">
   <div class="sd-ambient-layer" aria-hidden="true">
    <div class="sd-ambient-glow-1"></div>
    <div class="sd-ambient-glow-2"></div>
    <div class="sd-ambient-glow-3"></div>
   </div>
 
-  <main aria-label="Sideline Diary invitation-only sign in" class="relative z-10 w-full">
-   <section class="grid lg:grid-cols-12 overflow-hidden">
-    <!-- Left Hero Story Panel (Desktop) -->
-    <div class="sd-login-story relative hidden lg:col-span-7 lg:flex lg:min-h-[640px] lg:flex-col lg:justify-between p-10 overflow-hidden">
-     <!-- Self-contained dusk baseball stadium atmospheric artwork (zero external network dependencies) -->
-     <svg viewBox="0 0 800 680" preserveAspectRatio="xMidYMid slice" aria-hidden="true" class="pointer-events-none absolute inset-0 h-full w-full">
-      <defs>
-       <linearGradient id="sd-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#0b2842"/>
-        <stop offset="52%" stop-color="#113d5e"/>
-        <stop offset="76%" stop-color="#194a59"/>
-        <stop offset="100%" stop-color="#071a29"/>
-       </linearGradient>
-       <radialGradient id="sd-light-l" cx="22%" cy="18%" r="36%">
-        <stop offset="0%" stop-color="#fff4d6" stop-opacity="0.55"/>
-        <stop offset="35%" stop-color="#93c5fd" stop-opacity="0.22"/>
-        <stop offset="100%" stop-color="#071929" stop-opacity="0"/>
-       </radialGradient>
-       <radialGradient id="sd-light-r" cx="78%" cy="16%" r="34%">
-        <stop offset="0%" stop-color="#fef3c7" stop-opacity="0.48"/>
-        <stop offset="38%" stop-color="#8ad66b" stop-opacity="0.16"/>
-        <stop offset="100%" stop-color="#071929" stop-opacity="0"/>
-       </radialGradient>
-       <linearGradient id="sd-turf" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#2c6f2d" stop-opacity="0.9"/>
-        <stop offset="55%" stop-color="#1a4b2c" stop-opacity="0.92"/>
-        <stop offset="100%" stop-color="#071a29" stop-opacity="1"/>
-       </linearGradient>
-       <radialGradient id="sd-infield" cx="50%" cy="76%" r="38%">
-        <stop offset="0%" stop-color="#a67c52" stop-opacity="0.42"/>
-        <stop offset="65%" stop-color="#6b4f35" stop-opacity="0.18"/>
-        <stop offset="100%" stop-color="#1a4b2c" stop-opacity="0"/>
-       </radialGradient>
-      </defs>
-      <rect width="800" height="680" fill="url(#sd-sky)"/>
-      <rect width="800" height="680" fill="url(#sd-light-l)"/>
-      <rect width="800" height="680" fill="url(#sd-light-r)"/>
-      <!-- Distant stadium light towers -->
-      <g stroke="#cbd5e1" stroke-opacity="0.24" stroke-width="3">
-       <line x1="176" y1="128" x2="176" y2="395"/>
-       <line x1="624" y1="112" x2="624" y2="390"/>
-      </g>
-      <g fill="#fef9c3" fill-opacity="0.72">
-       <rect x="150" y="114" width="52" height="16" rx="4"/>
-       <rect x="598" y="98" width="52" height="16" rx="4"/>
-      </g>
-      <!-- Stadium stands silhouette -->
-      <path d="M0 395 Q200 356 400 364 Q600 372 800 342 L800 432 L0 432 Z" fill="#071d31" fill-opacity="0.76"/>
-      <!-- Outfield grass sweep -->
-      <path d="M0 412 Q400 368 800 412 L800 680 L0 680 Z" fill="url(#sd-turf)"/>
-      <!-- Mowing stripes -->
-      <g fill="#418b31" fill-opacity="0.14">
-       <polygon points="80,418 150,410 70,680 -40,680"/>
-       <polygon points="240,400 310,396 290,680 185,680"/>
-       <polygon points="410,396 485,400 540,680 420,680"/>
-       <polygon points="580,406 655,414 780,680 655,680"/>
-      </g>
-      <!-- Infield dirt arc & foul lines -->
-      <ellipse cx="400" cy="548" rx="285" ry="118" fill="url(#sd-infield)"/>
-      <g stroke="#ffffff" stroke-opacity="0.28" stroke-width="2.5" fill="none">
-       <line x1="400" y1="622" x2="90" y2="414"/>
-       <line x1="400" y1="622" x2="710" y2="414"/>
-       <path d="M242 516 Q400 452 558 516"/>
-      </g>
-      <!-- Subtle diamond bases -->
-      <rect x="394" y="476" width="12" height="12" transform="rotate(45 400 482)" fill="#ffffff" fill-opacity="0.45"/>
-      <rect x="395" y="614" width="10" height="10" transform="rotate(45 400 619)" fill="#ffffff" fill-opacity="0.55"/>
-     </svg>
-     <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#05111c]/95 via-[#071929]/50 to-[#071929]/30" aria-hidden="true"></div>
-     <div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#05111c]/45 via-transparent to-[#0d2133]/80" aria-hidden="true"></div>
+  <main aria-label="Sideline Diary invitation-only sign in" class="relative z-10 mx-auto w-full max-w-md lg:max-w-6xl">
+   <section class="sd-login-shell grid overflow-hidden lg:grid-cols-12 lg:rounded-3xl lg:border lg:border-white/15 lg:backdrop-blur-xl">
+    <!-- Left Hero Photo & Story Panel (Desktop) -->
+    <div class="sd-login-story relative hidden overflow-hidden p-10 lg:col-span-7 lg:flex lg:min-h-[640px] lg:flex-col lg:justify-between">
+     <img :src="heroPhoto" alt="Youth baseball player standing on the field under stadium lights at dusk"
+      class="pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_20%]">
+     <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#05111c]/95 via-[#071929]/45 to-[#071929]/30" aria-hidden="true"></div>
+     <div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#05111c]/40 via-transparent to-[#0d2133]/75" aria-hidden="true"></div>
 
      <div class="relative z-10 flex items-center justify-between gap-4">
       <picture class="sd-brand-story max-w-[204px]">
@@ -272,7 +212,7 @@ export const LoginLanding={
     </div>
 
     <!-- Right Sign-In Form Panel (Desktop + Mobile) -->
-    <div class="sd-login-form lg:col-span-5 flex flex-col justify-between p-4 sm:p-8 lg:border-l lg:border-white/10 lg:bg-[#0a1c2c]/90 lg:p-9">
+    <div class="sd-login-form flex flex-col justify-between p-0 lg:col-span-5 lg:border-l lg:border-white/10 lg:p-9">
      <div>
       <!-- Top Header: Mobile wordmark + Language pill (Desktop shows Language pill top-right) -->
       <header class="mb-5 flex items-center justify-between gap-3 lg:mb-0 lg:justify-end">

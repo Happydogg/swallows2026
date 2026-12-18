@@ -140,13 +140,25 @@
 
 /* STITCH-LOGIN: Modern stadium-night glassmorphic sign-in (works cleanly in both light & dark OS modes). */
 @media screen {
+  body.sd-app:has(.sd-login-modern) {
+    background: radial-gradient(circle at 50% -10%, #103857 0%, #071929 52%, #05111c 100%);
+    padding: 0;
+    margin: 0;
+    color: #f1f5f9;
+    color-scheme: dark;
+  }
+  #app:has(.sd-login-modern) {
+    max-width: none;
+    width: 100%;
+    margin: 0;
+  }
   .sd-login-modern {
     background: radial-gradient(circle at 50% -10%, #103857 0%, #071929 52%, #05111c 100%);
     color: #f1f5f9;
     color-scheme: dark;
   }
   .sd-login-modern .sd-ambient-layer {
-    position: absolute;
+    position: fixed;
     inset: 0;
     overflow: hidden;
     pointer-events: none;
@@ -155,19 +167,19 @@
   .sd-login-modern .sd-ambient-glow-1 {
     position: absolute;
     inset: 0;
-    background: radial-gradient(46% 42% at 14% 12%, rgba(32, 114, 173, 0.34) 0%, rgba(16, 56, 87, 0) 72%);
+    background: radial-gradient(46% 44% at 12% 10%, rgba(32, 114, 173, 0.36) 0%, rgba(16, 56, 87, 0) 70%);
     animation: sdDriftOne 18s ease-in-out infinite alternate;
   }
   .sd-login-modern .sd-ambient-glow-2 {
     position: absolute;
     inset: 0;
-    background: radial-gradient(42% 40% at 88% 30%, rgba(65, 139, 49, 0.24) 0%, rgba(40, 108, 41, 0) 74%);
+    background: radial-gradient(44% 42% at 90% 28%, rgba(65, 139, 49, 0.24) 0%, rgba(40, 108, 41, 0) 72%);
     animation: sdDriftTwo 22s ease-in-out infinite alternate;
   }
   .sd-login-modern .sd-ambient-glow-3 {
     position: absolute;
     inset: 0;
-    background: radial-gradient(48% 36% at 42% 94%, rgba(138, 214, 107, 0.14) 0%, rgba(7, 25, 41, 0) 72%);
+    background: radial-gradient(48% 36% at 44% 96%, rgba(138, 214, 107, 0.14) 0%, rgba(7, 25, 41, 0) 70%);
     animation: sdDriftThree 24s ease-in-out infinite alternate;
   }
   @keyframes sdDriftOne {
@@ -187,9 +199,34 @@
     .sd-login-modern .sd-ambient-glow-2,
     .sd-login-modern .sd-ambient-glow-3 { animation: none; }
   }
-  .sd-login.sd-login-modern { border-color: rgba(255, 255, 255, 0.15); background: radial-gradient(circle at 50% -10%, #103857 0%, #071929 52%, #05111c 100%); }
+  .sd-login.sd-login-modern { border-color: transparent; background: transparent; }
+  .sd-login-modern .sd-login-shell {
+    background: transparent;
+    border-color: transparent;
+  }
   .sd-login-modern .sd-login-form { background: transparent; color: #f1f5f9; border-color: rgba(255, 255, 255, 0.1); }
-  .sd-login-modern .sd-login-card { background: rgba(13, 33, 51, 0.85); border-color: rgba(255, 255, 255, 0.15); color: #f1f5f9; }
+  .sd-login-modern .sd-login-card {
+    background: rgba(13, 33, 51, 0.85);
+    border-color: rgba(255, 255, 255, 0.15);
+    color: #f1f5f9;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+  }
+  @media (min-width: 1024px) {
+    .sd-login-modern .sd-login-shell {
+      background: rgba(13, 33, 51, 0.82);
+      border-color: rgba(255, 255, 255, 0.15);
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.55);
+    }
+    .sd-login-modern .sd-login-form {
+      background: rgba(10, 28, 44, 0.92);
+    }
+    .sd-login-modern .sd-login-card {
+      background: transparent;
+      border-color: transparent;
+      border-width: 0;
+      box-shadow: none;
+    }
+  }
   .sd-login-modern .sd-login-form :is(.text-white) { color: #ffffff; }
   .sd-login-modern .sd-login-form :is(.text-slate-100, .text-slate-200) { color: #e2e8f0; }
   .sd-login-modern .sd-login-form :is(.text-slate-300) { color: #cbd5e1; }
