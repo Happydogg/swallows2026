@@ -162,7 +162,7 @@
 
       <section v-if="activeTab==='home' && workspaceMode==='family' && onboardingVideoResult" class="sdl-panel mb-4 space-y-2 p-4" role="status"><h2 class="font-bold">Video sharing preferences</h2><p class="text-sm">{{onboardingVideoResult.reportedConsent}} of {{onboardingVideoResult.total}} child consent records reported by the server. Effective teammate viewing is not established by these receipts.</p><p v-if="onboardingVideoResult.review" class="text-sm text-amber-300">Some permissions require review in Video Sharing Settings. Registration is complete; prior withdrawals and objections are respected.</p><button type="button" @click="navigateTab('me')" class="sdl-secondary px-3 py-2 text-sm">Video Sharing Settings</button></section>
       <account-legal-panel v-if="auth02Available && !authError && accountContext && activeTab==='home'" :key="authUser.id + ':home'" :auth="loginController" :service="guardianService" :current-lang="currentLang" location="home"></account-legal-panel>
-      <action-center class="mb-4" v-if="activeTab === 'home' && workspaceMode !== 'family' && !authError" :items="actionCenterItems" :status="actionCenterStatus" @navigate="openActionCenter" @refresh="reviewQueue.retry"></action-center>
+      <action-center class="mb-4" v-if="activeTab === 'home' && workspaceMode !== 'family' && workspaceMode !== 'platform' && !authError" :items="actionCenterItems" :status="actionCenterStatus" @navigate="openActionCenter" @refresh="reviewQueue.retry"></action-center>
       <coach-home v-if="activeTab === 'home' && workspaceMode === 'coach'"
         :roster="coachRosterDisplay" :authorized-team-count="coachTeamCount" :organizations="coachOrganizations" :teams="coachTeams"
         :selected-organization-id="coachOrganizationId" :selected-team-id="coachTeamId"
@@ -173,6 +173,8 @@
       </template>
       <managed-roster v-else-if="activeTab === 'home' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :staff-controller="managedStaffController" :club-admin-controller="clubAdminController" :home="true"
         @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster" @open-profile="openManagedPlayerProfile" @navigate="navigateTab" @open-section="openManagedSection" @open-photos="openManagedPhotos" @invite-staff-for-team="openInviteForTeam" @refresh-context="refreshManagedContext"></managed-roster>
+      <platform-admin-workspace v-else-if="activeTab === 'home' && workspaceMode === 'platform'" :key="authUser.id" :controller="platformAdminController" :account-email="authUser.email || ''"
+        @reload-permissions="reconcilePlatformContext({ targetSection: platformAdminController.activeSection.value, targetClubId: platformAdminController.selectedClubId.value })"></platform-admin-workspace>
       <section v-else-if="activeTab === 'home'" class="rounded-2xl border border-slate-700 bg-slate-800 p-6" aria-label="Account home">
         <h1 class="text-2xl font-black">Welcome to Sideline Diary</h1>
         <p class="mt-2 text-sm text-slate-300">Your membership and permissions determine which team, family and administrative tools are available.</p>
@@ -181,7 +183,7 @@
       <h1 v-if="activeTab === 'stats' && currentView === 'overview'" class="mb-3 text-2xl font-black text-white sm:text-3xl">Stats</h1>
       <managed-roster v-if="activeTab === 'stats' && isManagedWorkspace" scope-only :controller="managedRosterController"
         @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster"></managed-roster>
-      <performance-workspace v-if="activeTab === 'stats' && currentView === 'overview' && workspaceMode !== 'member'"
+      <performance-workspace v-if="activeTab === 'stats' && currentView === 'overview' && workspaceMode !== 'member' && workspaceMode !== 'platform'"
         organized :auth="loginController" :mode="workspaceMode" :players="performancePlayers" :teams="performanceReviewTeams"
         :fixed-player-id="isManagedWorkspace ? null : statsBoardController.selectedId.value" @updated="refreshPerformanceHistory">
         <template #player-context>
@@ -219,6 +221,24 @@
         :players="visibleStagingPlayers" :mode="workspaceMode" :loading="loading || (workspaceMode === 'coach' && coachRosterLoading)"
         :error="workspaceMode === 'coach' ? coachRosterError : ''" :video-here="mediaOriginAllowed"
         @navigate="navigateTab" @open-profile="openFamilyPlayerProfile" @open-video="openAuthorizedPlayerVideos"></staging-data-browser>
+
+      <section v-if="workspaceMode === 'platform' && ['team', 'stats'].includes(activeTab) && currentView === 'overview'" class="sdl-panel mb-4 space-y-3 p-5" aria-label="Platform scope notice">
+        <p class="text-xs font-bold uppercase tracking-wider text-emerald-300">Platform Administration Boundary</p>
+        <h2 class="text-xl font-black">{{ activeTab === 'team' ? 'Team rosters are outside Platform Administration' : 'Player statistics are outside Platform Administration' }}</h2>
+        <p class="text-sm sdl-muted">Platform Admin governs club creation, first-administrator onboarding, scoped account roles, and platform activity only. It does not grant access to child profiles, team rosters, or performance records.</p>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button type="button" @click="navigateTab('home')" class="sdl-primary px-4 py-2.5 text-sm font-bold">Open Platform Control Center</button>
+          <button v-for="option in workspaceOptions.filter(o => o.id !== 'platform')" :key="option.id" type="button"
+            @click="changeWorkspace(option.id)" class="sdl-secondary px-3.5 py-2.5 text-sm font-semibold">
+            Switch to {{ option.label }}
+          </button>
+        </div>
+      </section>
+      <section v-if="workspaceMode === 'platform' && activeTab === 'videos' && !authError" class="sdl-panel mb-4 space-y-2 p-4" aria-label="Platform video boundary">
+        <p class="text-xs font-bold uppercase tracking-wider text-emerald-300">Platform Administration Boundary</p>
+        <p class="text-sm sdl-muted">Platform Admin does not grant access to private or team-shared videos. Any destinations listed below reflect your separately authorized club or family roles.</p>
+        <button type="button" @click="navigateTab('home')" class="sdl-secondary px-3.5 py-2 text-xs font-semibold">Return to Platform Control Center</button>
+      </section>
 
       <section v-if="activeTab === 'videos' && !mediaOriginAllowed" aria-label="Staging video viewer" class="mb-6 rounded-2xl border border-amber-500/40 bg-slate-900 p-5 sm:p-6">
         <p class="text-xs font-bold uppercase tracking-widest text-amber-300">Private staging video</p>
@@ -280,12 +300,12 @@
       @unlock-coach="unlockCoachMode"></app-header>
 
     <!-- Presentation grouping only. Preserve the original mounted controllers and role scope. -->
-     <details :class="activeTab === 'me' && !isManagedWorkspace ? (pilotController.enabled ? 'sdl-panel mb-4 p-4 no-print' : 'mb-2 px-1 text-xs sdl-muted no-print') : 'hidden'" :open="pilotController.enabled ? true : undefined" aria-label="Additional family and staff tools">
+     <details :class="activeTab === 'me' && !isManagedWorkspace && workspaceMode !== 'platform' ? (pilotController.enabled ? 'sdl-panel mb-4 p-4 no-print' : 'mb-2 px-1 text-xs sdl-muted no-print') : 'hidden'" :open="pilotController.enabled ? true : undefined" aria-label="Additional family and staff tools">
        <summary class="cursor-pointer py-2 font-medium">Family and staff tools{{ pilotController.enabled ? '' : ' · currently unavailable' }}</summary>
        <p class="mb-2 text-sm sdl-muted">Invitations, private family information and scoped staff workflows, where available to your account.</p>
        <pilot-workspace :controller="pilotController"></pilot-workspace>
      </details>
-     <details :class="activeTab === 'me' && !isManagedWorkspace && enrollmentAdminController.visible.value ? (enrollmentAdminController.enabled ? 'sdl-panel mb-4 p-4 no-print' : 'mb-2 px-1 text-xs sdl-muted no-print') : 'hidden'" :open="enrollmentAdminController.enabled ? true : undefined" aria-label="Enrollment tools">
+     <details :class="activeTab === 'me' && !isManagedWorkspace && workspaceMode !== 'platform' && enrollmentAdminController.visible.value ? (enrollmentAdminController.enabled ? 'sdl-panel mb-4 p-4 no-print' : 'mb-2 px-1 text-xs sdl-muted no-print') : 'hidden'" :open="enrollmentAdminController.enabled ? true : undefined" aria-label="Enrollment tools">
        <summary class="cursor-pointer py-2 font-medium">Club enrollment tools{{ enrollmentAdminController.enabled ? '' : ' · currently unavailable' }}</summary>
        <club-enrollment-admin :controller="enrollmentAdminController"></club-enrollment-admin>
      </details>
@@ -423,7 +443,7 @@
     <!-- Keep the existing gated workspace mounted and reachable, after the primary roster/library.
          The details disclosure changes presentation only; it does not enable any operation. -->
     <details :open="submissionController.enabled ? true : undefined"
-      :class="!isManagedWorkspace && (activeTab === 'team' || activeTab === 'stats' || (activeTab === 'videos' && mediaOriginAllowed && isVideoLibrary)) && currentView !== 'player' ? (submissionController.enabled ? 'mt-4 rounded-xl border border-slate-700 p-3 no-print' : 'mt-3 px-1 text-xs sdl-muted no-print') : 'hidden'">
+      :class="!isManagedWorkspace && workspaceMode !== 'platform' && (activeTab === 'team' || activeTab === 'stats' || (activeTab === 'videos' && mediaOriginAllowed && isVideoLibrary)) && currentView !== 'player' ? (submissionController.enabled ? 'mt-4 rounded-xl border border-slate-700 p-3 no-print' : 'mt-3 px-1 text-xs sdl-muted no-print') : 'hidden'">
       <summary class="cursor-pointer py-2 font-medium">{{ submissionController.enabled ? 'Submissions and Clubhouse' : 'Submissions and Clubhouse · currently unavailable' }}</summary>
       <submission-workspace :show-performance-review="activeTab !== 'stats'" :controller="submissionController" :pilot-controller="pilotController" :t="t"></submission-workspace>
     </details>

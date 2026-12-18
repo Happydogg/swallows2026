@@ -19,9 +19,17 @@ async function rpc(client, name, args, signal) {
   if (signal && typeof request.abortSignal === 'function') request = request.abortSignal(signal);
   const { data, error } = await request;
   if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-  if (error) throw Object.assign(new Error(error.message || 'Authorized data is unavailable.'), {
-    status: error.code === '42501' || error.status === 401 || error.status === 403 ? 403 : 503
-  });
+  if (error) {
+    if (error.code === '54000') {
+      throw Object.assign(new Error('Account discovery limit exceeded (500 teams or clubs). Contact platform support to resolve account scope.'), {
+        status: 503,
+        code: '54000'
+      });
+    }
+    throw Object.assign(new Error(error.message || 'Authorized data is unavailable.'), {
+      status: error.code === '42501' || error.status === 401 || error.status === 403 ? 403 : 503
+    });
+  }
   return data;
 }
 

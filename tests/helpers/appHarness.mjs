@@ -62,7 +62,8 @@ export async function harness(t, initialUser = null, options = {}) {
       onAuthStateChange(callback) {
         h.authCallback = callback;
         return { data: { subscription: { unsubscribe() { h.unsubscribed++; } } } };
-      }
+      },
+      get mfa() { return h.mfa; }
     },
     from(table) {
       const entry = { table, userId: h.user?.id, columns: null, filters: [] };
