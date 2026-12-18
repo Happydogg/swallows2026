@@ -56,24 +56,28 @@ export const MediaPublicationPanel={
   return {clips,selected,state,reason,choose,refresh:()=>life.run(op=>load(selected.value,op)),change,...life};
  },
  template:`
- <section class="sdl-panel space-y-3 p-4" aria-label="Video publication">
-  <h2 class="sdl-section-title">Publish to Clubhouse</h2>
-  <p class="text-xs text-slate-300">Synthetic staging clips only. Approval and publication are separate. Publishing does not copy or delete the video.</p>
-  <p v-if="!clips.length" class="text-sm text-slate-400">No independently approved clips available for this player.</p>
-  <template v-else>
-   <label class="block text-sm">Approved clip<select :value="selected" @change="choose($event.target.value)" class="mt-1 block w-full min-h-11 rounded-lg bg-slate-950 border border-slate-600 px-3"><option value="">Select clip</option><option v-for="(clip,i) in clips" :key="clip.id" :value="clip.id">{{clip.category}} · {{clip.created_at ? new Date(clip.created_at).toLocaleString() : 'Clip '+(i+1)}}</option></select></label>
-   <button type="button" v-if="selected" @click="refresh" :disabled="busy" class="sdl-secondary px-3 py-2 text-sm">Refresh eligibility</button>
-   <p v-if="state" class="text-sm text-cyan-200">{{reason}}</p>
-   <div v-for="team in state?.targets || []" :key="team.team_id" class="space-y-2 rounded-lg border border-slate-700 p-3">
-    <p class="font-semibold">{{team.team_name}}</p>
-    <p class="text-xs text-slate-300">{{team.visible?'Published to team':team.published?'Publication blocked · access unavailable':'Not published'}}</p>
-    <div class="flex flex-wrap gap-2">
-     <button v-if="state.eligible && !team.visible" type="button" @click="change(team.team_id,true)" :disabled="busy" class="sdl-primary px-4 py-2 text-sm">Publish to team</button>
-     <button v-if="team.published" type="button" @click="change(team.team_id,false)" :disabled="busy" class="sdl-secondary px-4 py-2 text-sm">Unpublish</button>
-    </div>
+ <section class="sdl-panel p-4" aria-label="Video publication">
+  <details class="space-y-3">
+   <summary class="cursor-pointer py-1 text-base font-bold">Publish to Clubhouse <span class="ml-1 text-xs font-normal sdl-muted">({{clips.length}} approved clip{{clips.length===1?'':'s'}})</span></summary>
+   <div class="space-y-3 pt-2">
+    <p class="text-xs sdl-muted">Synthetic staging clips only. Approval and publication are separate.</p>
+    <p v-if="!clips.length" class="text-sm sdl-muted">No independently approved clips available for this player.</p>
+    <template v-else>
+     <label class="block text-sm">Approved clip<select :value="selected" @change="choose($event.target.value)" class="mt-1 block w-full min-h-11 rounded-lg bg-slate-950 border border-slate-600 px-3"><option value="">Select clip</option><option v-for="(clip,i) in clips" :key="clip.id" :value="clip.id">{{clip.category}} · {{clip.created_at ? new Date(clip.created_at).toLocaleString() : 'Clip '+(i+1)}}</option></select></label>
+     <button type="button" v-if="selected" @click="refresh" :disabled="busy" class="sdl-secondary px-3 py-2 text-xs font-semibold">Refresh eligibility</button>
+     <p v-if="state" class="text-sm text-cyan-200">{{reason}}</p>
+     <div v-for="team in state?.targets || []" :key="team.team_id" class="sdl-inset space-y-2 p-3">
+      <p class="font-semibold">{{team.team_name}}</p>
+      <p class="text-xs sdl-muted">{{team.visible?'Published to team':team.published?'Publication blocked · access unavailable':'Not published'}}</p>
+      <div class="flex flex-wrap gap-2">
+       <button v-if="state.eligible && !team.visible" type="button" @click="change(team.team_id,true)" :disabled="busy" class="sdl-primary px-4 py-2 text-sm font-semibold">Publish to team</button>
+       <button v-if="team.published" type="button" @click="change(team.team_id,false)" :disabled="busy" class="sdl-secondary px-4 py-2 text-sm font-semibold">Unpublish</button>
+      </div>
+     </div>
+    </template>
+    <p v-if="busy" role="status" class="text-sm sdl-muted">Checking publication…</p><p v-if="notice" role="status" class="text-sm text-emerald-200">{{notice}}</p><p v-if="error" role="alert" class="text-sm text-rose-200">{{error}}</p>
    </div>
-  </template>
-  <p v-if="busy" role="status" class="text-sm text-slate-400">Checking publication…</p><p v-if="notice" role="status" class="text-sm text-emerald-200">{{notice}}</p><p v-if="error" role="alert" class="text-sm text-rose-200">{{error}}</p>
+  </details>
  </section>`
 };
 export const ClubhouseMediaPanel={
@@ -120,16 +124,23 @@ export const ClubhouseMediaPanel={
   return {selected,items,next,loaded,playback,playing,saveUrl,saveName,choose,refresh,more,play,release,download,clearSave,...life};
  },
  template:`
- <section class="sdl-panel space-y-3 p-4" aria-label="Clubhouse videos">
-  <h2 class="sdl-section-title">Clubhouse videos</h2>
-  <p class="text-xs text-slate-300">Approved team-shared videos. Private clips are not listed. Download only when offered; keep saved files private.</p>
-  <label class="block text-sm">Team<select :value="selected" @change="choose($event.target.value)" class="mt-1 block w-full min-h-11 rounded-lg bg-slate-950 border border-slate-600 px-3"><option value="">Choose team</option><option v-for="team in teams" :key="team.id" :value="team.id">{{team.name}}</option></select></label>
-  <button v-if="selected" type="button" @click="refresh" :disabled="busy" class="sdl-secondary px-3 py-2 text-sm">Refresh Clubhouse</button>
-  <p v-if="loaded && !items.length" class="text-sm text-slate-400">No shared videos for this team.</p>
-  <div v-for="item in items" :key="item.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700 p-3"><div><p class="font-semibold">{{item.display_name}} · {{item.category}}</p><p class="text-xs text-slate-400">Published {{new Date(item.published_at).toLocaleString()}}</p></div><button type="button" @click="play(item)" :disabled="busy" class="sdl-primary px-4 py-2 text-sm">Play shared video</button><button v-if="item.can_download" type="button" @click="download(item)" :disabled="busy" class="sdl-secondary px-4 py-2 text-sm">Download video</button></div>
-  <div v-if="saveUrl" class="space-y-2 rounded-lg border border-cyan-700 p-3"><p role="status" class="text-sm">Authorized file ready. Save within 60 seconds; refreshing or leaving clears this link.</p><a :href="saveUrl" :download="saveName" class="inline-flex min-h-11 items-center sdl-primary px-4 py-3 text-sm">Save video file</a><button type="button" @click="clearSave" class="sdl-secondary min-h-11 px-3 py-2 text-sm">Close</button></div>
-  <div v-if="playback" class="space-y-2"><video :key="playback" :src="playback" controls controlslist="nodownload" disablepictureinpicture playsinline preload="metadata" class="w-full rounded-lg bg-black" @error="release"></video><button type="button" @click="release" class="sdl-secondary px-3 py-2 text-sm">Close video</button><p class="text-xs text-slate-400">Access is checked on each new request. Previously delivered bytes cannot be recalled.</p></div>
+ <section class="sdl-panel space-y-3 p-4 sm:p-5" aria-label="Clubhouse videos">
+  <header class="flex flex-wrap items-center justify-between gap-2">
+   <div>
+    <h2 class="sdl-section-title">Clubhouse videos</h2>
+    <p class="text-xs sdl-muted">Approved team-shared clips. Keep saved files private.</p>
+   </div>
+   <button v-if="selected" type="button" @click="refresh" :disabled="busy" class="sdl-secondary px-3 py-2 text-xs font-semibold">Refresh</button>
+  </header>
+  <label v-if="teams.length > 1 || !selected" class="block text-sm">Team<select :value="selected" @change="choose($event.target.value)" class="mt-1 block w-full min-h-11 rounded-lg bg-slate-950 border border-slate-600 px-3"><option value="">Choose team</option><option v-for="team in teams" :key="team.id" :value="team.id">{{team.name}}</option></select></label>
+  <p v-if="loaded && !items.length" class="text-sm sdl-muted">No shared videos for this team yet.</p>
+  <div v-for="item in items" :key="item.id" class="sdl-inset flex flex-wrap items-center justify-between gap-2 p-3">
+   <div class="min-w-0"><p class="font-semibold capitalize">{{item.display_name}} · {{item.category}}</p><p class="text-xs sdl-muted">{{new Date(item.published_at).toLocaleDateString()}}</p></div>
+   <div class="flex flex-wrap gap-2"><button type="button" @click="play(item)" :disabled="busy" class="sdl-primary px-3.5 py-2 text-sm font-semibold">Play shared video</button><button v-if="item.can_download" type="button" @click="download(item)" :disabled="busy" class="sdl-secondary px-3.5 py-2 text-sm font-semibold">Download video</button></div>
+  </div>
+  <div v-if="saveUrl" class="space-y-2 rounded-lg border border-cyan-700 p-3"><p role="status" class="text-sm">Authorized file ready. Save within 60 seconds; refreshing or leaving clears this link.</p><div class="flex flex-wrap gap-2"><a :href="saveUrl" :download="saveName" class="inline-flex min-h-11 items-center sdl-primary px-4 py-2 text-sm font-semibold">Save video file</a><button type="button" @click="clearSave" class="sdl-secondary min-h-11 px-3 py-2 text-sm">Close</button></div></div>
+  <div v-if="playback" class="space-y-2"><video :key="playback" :src="playback" controls controlslist="nodownload" disablepictureinpicture playsinline preload="metadata" class="w-full rounded-lg bg-black" @error="release"></video><button type="button" @click="release" class="sdl-secondary px-3 py-2 text-sm">Close video</button><p class="text-xs sdl-muted">Access is checked on each new request. Previously delivered bytes cannot be recalled.</p></div>
   <button v-if="next" type="button" @click="more" :disabled="busy" class="sdl-secondary px-3 py-2 text-sm">More videos</button>
-  <p v-if="busy" role="status" class="text-sm text-slate-400">Loading Clubhouse…</p><p v-if="error" role="alert" class="text-sm text-rose-200">{{error}}</p>
+  <p v-if="busy" role="status" class="text-sm sdl-muted">Loading Clubhouse…</p><p v-if="error" role="alert" class="text-sm text-rose-200">{{error}}</p>
  </section>`
 };

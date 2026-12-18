@@ -20,27 +20,27 @@ export const LoginLanding={
  template:`
  <section aria-label="Sideline Diary invitation-only sign in" class="sd-login sd-auth-entry relative overflow-hidden rounded-3xl border border-slate-700 bg-slate-950 text-white no-print">
   <div class="grid lg:grid-cols-2">
-   <div class="sd-login-story order-2 p-6 sm:p-10 lg:order-1 lg:flex lg:flex-col lg:justify-center">
-    <picture class="sd-brand-story hidden lg:block"><img src="./assets/brand/horizontal-dark.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
-    <h1 class="mt-3 text-2xl font-black leading-tight lg:mt-12 lg:text-4xl">{{ label('story') }}</h1>
+   <div class="sd-login-story hidden p-6 sm:p-10 lg:order-1 lg:flex lg:flex-col lg:justify-center">
+    <picture class="sd-brand-story"><img src="./assets/brand/horizontal-dark.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
+    <h1 class="mt-10 text-4xl font-black leading-tight">{{ label('story') }}</h1>
     <p class="mt-3 text-sm text-slate-300">{{ label('description') }}</p>
-    <div class="mt-5 flex flex-wrap gap-2 text-xs text-slate-300"><span class="rounded-full border border-slate-600 px-3 py-2">{{ label('tagGrowth') }}</span><span class="rounded-full border border-slate-600 px-3 py-2">{{ label('tagStats') }}</span><span class="rounded-full border border-slate-600 px-3 py-2">{{ label('tagVideos') }}</span></div>
+    <div class="mt-6 flex flex-wrap gap-2 text-xs text-slate-300"><span class="rounded-full border border-slate-600 px-3 py-1.5">{{ label('tagGrowth') }}</span><span class="rounded-full border border-slate-600 px-3 py-1.5">{{ label('tagStats') }}</span><span class="rounded-full border border-slate-600 px-3 py-1.5">{{ label('tagVideos') }}</span></div>
    </div>
    <div class="sd-login-form order-1 p-4 sm:p-8 lg:order-2">
     <div class="mb-4 flex items-center justify-between gap-2">
      <picture class="sd-brand-login min-w-0 lg:hidden"><source media="(prefers-color-scheme: dark)" srcset="./assets/brand/horizontal-dark.svg"><img src="./assets/brand/horizontal-light.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
-     <label class="ml-auto text-xs text-slate-300"><span class="sr-only">{{ label('language') }}</span><select aria-label="Language" :value="currentLang" @change="$emit('change-language',$event.target.value)" class="min-h-11 max-w-[112px] rounded-lg border border-slate-600 bg-slate-900 p-2 text-sm"><option value="en">English</option><option value="zh">繁體中文</option><option value="ja">日本語</option></select></label>
+     <label class="ml-auto text-xs text-slate-300"><span class="sr-only">{{ label('language') }}</span><select aria-label="Language" :value="currentLang" @change="$emit('change-language',$event.target.value)" class="min-h-11 max-w-[116px] rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-2 text-sm"><option value="en">English</option><option value="zh">繁體中文</option><option value="ja">日本語</option></select></label>
     </div>
     <div class="sd-login-card rounded-2xl border border-slate-600 bg-slate-900 p-4 sm:p-6">
      <p class="text-xs font-semibold uppercase tracking-wider text-emerald-300">{{ label('badge') }}</p>
-     <h2 class="mt-2 text-2xl font-black">{{ invitationStatus ? label('inviteTitle') : label('welcome') }}</h2>
-     <p class="mt-2 text-sm text-slate-400">{{ invitationStatus ? label('inviteHelp') : label('description') }}</p>
+     <h2 class="mt-1.5 text-2xl font-black">{{ invitationStatus ? label('inviteTitle') : label('welcome') }}</h2>
+     <p class="mt-1 text-sm text-slate-400">{{ invitationStatus ? label('inviteHelp') : label('description') }}</p>
      <p v-if="invitationStatus" role="status" class="mt-3 rounded-lg border border-amber-600 bg-amber-950/20 p-3 text-sm text-amber-300">{{ label(invitationStatus==='invalid'?'invalid':'pending') }}</p>
      <registration-legal-panel v-if="invitationStatus==='received'&&registration" :controller="registration" :current-lang="currentLang" @cancel="$emit('cancel-invitation')"></registration-legal-panel>
      <div class="mt-5 space-y-2" aria-label="Authentication method">
-      <button type="button" @click="googleSignIn" :disabled="!providerEnabled||authBusy||invitationStatus==='received'" class="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-600 px-3 py-3 text-left text-sm font-semibold disabled:opacity-50"><span>{{ label('google') }}</span></button>
-      <button type="button" @click="selectMethod('otp')" :disabled="!providerEnabled||authBusy||invitationStatus==='received'" class="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-600 px-3 py-3 text-left text-sm font-semibold disabled:opacity-50"><span>{{ label('email') }}<small class="block font-normal text-slate-400">{{ label('code') }}</small></span></button>
-      <button type="button" @click="selectMethod('email')" :aria-pressed="authMethod==='email'" class="min-h-12 w-full rounded-xl border border-slate-600 px-3 py-3 text-sm font-semibold">{{ label('password') }}</button>
+      <button type="button" @click="googleSignIn" :disabled="!providerEnabled||authBusy||invitationStatus==='received'" class="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-600 px-3.5 py-3 text-left text-sm font-semibold transition disabled:opacity-50"><span>{{ label('google') }}</span><span aria-hidden="true" class="text-slate-400">›</span></button>
+      <button type="button" @click="selectMethod('otp')" :aria-pressed="authMethod==='otp'" :disabled="!providerEnabled||authBusy||invitationStatus==='received'" class="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-600 px-3.5 py-3 text-left text-sm font-semibold transition disabled:opacity-50"><span>{{ label('email') }}<small class="block font-normal text-slate-400">{{ label('code') }}</small></span><span aria-hidden="true" class="text-slate-400">›</span></button>
+      <button type="button" @click="selectMethod('email')" :aria-pressed="authMethod==='email'" class="min-h-12 w-full rounded-xl border border-slate-600 px-3.5 py-2.5 text-sm font-semibold transition">{{ label('password') }}</button>
      </div>
      <form v-if="authMethod==='email'" @submit.prevent="signIn()" class="mt-4 space-y-3">
       <label for="sdl-email" class="block text-sm font-semibold">{{ label('emailLabel') }}<input id="sdl-email" v-model="loginEmail" type="email" required autocomplete="username" inputmode="email" :disabled="authBusy" placeholder="you@example.com" class="mt-1 block w-full rounded-xl border border-slate-600 bg-slate-800 p-3 text-base text-white"/></label>

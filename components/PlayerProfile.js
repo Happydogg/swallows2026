@@ -72,21 +72,21 @@ export const PlayerProfile = {
 
   <!-- Top Action Navigation Bar -->
   <div class="flex flex-wrap items-center justify-between gap-2 no-print">
-    <button type="button" @click="$emit('back')" class="min-h-11 rounded-lg px-2 text-sm text-slate-300 hover:bg-slate-800 hover:text-white">← {{ t('backToOverview') }}</button>
+    <button type="button" @click="$emit('back')" class="sdl-secondary px-3 py-2 text-sm font-semibold">← {{ t('backToOverview') }}</button>
     <div class="flex flex-wrap items-center justify-end gap-2">
       <button v-if="canEditPhoto || isCoach" type="button" @click="editPlayer"
-        class="min-h-11 rounded-xl border border-cyan-500/50 bg-blue-900/50 px-4 py-2 text-sm font-bold text-cyan-100 hover:bg-blue-800/60">
+        class="sdl-secondary px-3 py-2 text-sm font-semibold">
         ✏️ {{ t('editPlayer') }}
       </button>
       <button type="button" @click="triggerPrintReport" :aria-label="t('printReportBtn')"
-        class="min-h-11 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700">
+        class="sdl-secondary px-3 py-2 text-sm font-semibold">
         🖨️ <span class="hidden sm:inline">{{ t('printReportBtn') }}</span>
       </button>
       <template v-if="isCoach">
-        <button type="button" @click="openUploadVideoModal(selectedPlayer)" class="min-h-11 rounded-xl bg-purple-800 px-3 py-2 text-sm font-semibold text-white hover:bg-purple-700">
+        <button type="button" @click="openUploadVideoModal(selectedPlayer)" class="sdl-secondary px-3 py-2 text-sm font-semibold">
           📹 {{ t('uploadVideo') }}
         </button>
-        <button type="button" @click="openLogModal(selectedPlayer)" class="min-h-11 rounded-xl bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600">
+        <button type="button" @click="openLogModal(selectedPlayer)" class="sdl-primary px-3 py-2 text-sm font-semibold">
           + {{ t('logNewSession') }}
         </button>
       </template>

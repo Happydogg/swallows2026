@@ -137,18 +137,20 @@
         :can-family="isVerifiedGuardian" :workspace-options="workspaceOptions" :account-email="authUser.email || ''" :sign-out-busy="authBusy"
         @navigate="navigateTab" @mode-change="changeWorkspace" @sign-out="signOutAndClear">
 
-      <section v-if="workspaceMode === 'coach' && ['home','team','stats'].includes(activeTab) && currentView === 'overview'" class="sdl-panel mb-4 grid gap-3 p-3 sm:grid-cols-2" aria-label="Coach roster scope">
-        <label class="text-sm font-semibold">Club<select :value="coachOrganizationId" @change="changeCoachOrganization($event.target.value)" class="mt-2 block min-h-11 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2"><option value="">All authorized clubs</option><option v-for="org in coachOrganizations" :key="org.id" :value="org.id">{{ org.name }}</option></select></label>
-        <label class="text-sm font-semibold">Team<select :value="coachTeamId" @change="changeCoachTeam($event.target.value)" class="mt-2 block w-full rounded-lg bg-slate-950 p-3"><option value="">All assigned teams</option><option v-for="team in coachTeams" :key="team.id" :value="team.id">{{ team.name }}</option></select></label>
+      <section v-if="workspaceMode === 'coach' && ['home','team','stats'].includes(activeTab) && currentView === 'overview' && (coachOrganizations.length > 1 || coachTeams.length > 1)" class="sdl-panel mb-4 grid gap-3 p-3 sm:grid-cols-2" aria-label="Coach roster scope">
+        <label v-if="coachOrganizations.length > 1" class="text-sm font-semibold">Club<select :value="coachOrganizationId" @change="changeCoachOrganization($event.target.value)" class="mt-2 block min-h-11 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2"><option value="">All authorized clubs</option><option v-for="org in coachOrganizations" :key="org.id" :value="org.id">{{ org.name }}</option></select></label>
+        <label v-if="coachTeams.length > 1" class="text-sm font-semibold">Team<select :value="coachTeamId" @change="changeCoachTeam($event.target.value)" class="mt-2 block min-h-11 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2"><option value="">All assigned teams</option><option v-for="team in coachTeams" :key="team.id" :value="team.id">{{ team.name }}</option></select></label>
       </section>
 
       <section v-if="activeTab==='home' && workspaceMode==='family' && onboardingVideoResult" class="sdl-panel mb-4 space-y-2 p-4" role="status"><h2 class="font-bold">Video sharing preferences</h2><p class="text-sm">{{onboardingVideoResult.reportedConsent}} of {{onboardingVideoResult.total}} child consent records reported by the server. Effective teammate viewing is not established by these receipts.</p><p v-if="onboardingVideoResult.review" class="text-sm text-amber-300">Some permissions require review in Video Sharing Settings. Registration is complete; prior withdrawals and objections are respected.</p><button type="button" @click="navigateTab('me')" class="sdl-secondary px-3 py-2 text-sm">Video Sharing Settings</button></section>
-      <account-legal-panel v-if="auth02Available && !authError && accountContext && (activeTab==='home' || activeTab==='me')" :key="authUser.id" :auth="loginController" :service="guardianService" :current-lang="currentLang" :location="activeTab"></account-legal-panel>
-      <action-center class="mb-4" v-if="activeTab === 'home' && !authError" :items="actionCenterItems" :status="actionCenterStatus" @navigate="openActionCenter" @refresh="reviewQueue.retry"></action-center>
+      <account-legal-panel v-if="auth02Available && !authError && accountContext && activeTab==='home'" :key="authUser.id + ':home'" :auth="loginController" :service="guardianService" :current-lang="currentLang" location="home"></account-legal-panel>
+      <action-center class="mb-4" v-if="activeTab === 'home' && workspaceMode !== 'family' && !authError" :items="actionCenterItems" :status="actionCenterStatus" @navigate="openActionCenter" @refresh="reviewQueue.retry"></action-center>
       <coach-home v-if="activeTab === 'home' && workspaceMode === 'coach'"
         :roster="coachRosterDisplay" :authorized-team-count="coachTeamCount" :loading="coachRosterLoading" :error="coachRosterError" @navigate="navigateTab" @open-profile="selectCoachRosterPlayer" @open-video="openAuthorizedPlayerVideos"></coach-home>
-      <parent-home v-else-if="activeTab === 'home' && workspaceMode === 'family'"
-        :players="familyPlayers" :loading="loading" @navigate="navigateTab" @open-profile="openFamilyPlayerProfile" @open-video="openAuthorizedPlayerVideos"></parent-home>
+      <template v-else-if="activeTab === 'home' && workspaceMode === 'family'">
+        <parent-home :players="familyPlayers" :loading="loading" @navigate="navigateTab" @open-profile="openFamilyPlayerProfile" @open-video="openAuthorizedPlayerVideos"></parent-home>
+        <action-center class="mt-4" v-if="!authError" :items="actionCenterItems" :status="actionCenterStatus" @navigate="openActionCenter" @refresh="reviewQueue.retry"></action-center>
+      </template>
       <managed-roster v-else-if="activeTab === 'home' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :home="true"
         @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster" @open-profile="openManagedPlayerProfile" @navigate="navigateTab"></managed-roster>
       <section v-else-if="activeTab === 'home'" class="rounded-2xl border border-slate-700 bg-slate-800 p-6" aria-label="Account home">
@@ -174,8 +176,8 @@
       <!-- Retain the existing permissioned family summary as supplementary content,
            without making the disabled pilot projection the primary Stats experience. -->
       <details v-if="activeTab === 'stats' && currentView === 'overview' && workspaceMode === 'family' && (submissionController.enabled || statsFamilyCards.length)"
-        class="mb-4 rounded-xl border border-slate-700 p-3">
-        <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold">Family statistics summary</summary>
+        :class="submissionController.enabled ? 'sdl-panel mb-4 p-3' : 'mb-3 px-1 text-xs sdl-muted'">
+        <summary class="cursor-pointer py-2 font-medium">Family statistics summary</summary>
         <stats-hub :mode="workspaceMode" :coach-roster="coachRosterDisplay" :family-cards="statsFamilyCards"
           :loading="loading" :enabled="submissionController.enabled" :show-synthetic="false"
           @navigate="navigateTab" @open-player="submissionController.showProfile($event)"></stats-hub>
@@ -192,7 +194,7 @@
       <staging-data-browser v-if="activeTab === 'team' && currentView === 'overview' && workspaceMode === 'family'"
         :players="visibleStagingPlayers" :mode="workspaceMode" :loading="loading || (workspaceMode === 'coach' && coachRosterLoading)"
         :error="workspaceMode === 'coach' ? coachRosterError : ''" :video-here="mediaOriginAllowed"
-        @navigate="navigateTab" @open-video="openAuthorizedPlayerVideos"></staging-data-browser>
+        @navigate="navigateTab" @open-profile="openFamilyPlayerProfile" @open-video="openAuthorizedPlayerVideos"></staging-data-browser>
 
       <section v-if="activeTab === 'videos' && !mediaOriginAllowed" aria-label="Staging video viewer" class="mb-6 rounded-2xl border border-amber-500/40 bg-slate-900 p-5 sm:p-6">
         <p class="text-xs font-bold uppercase tracking-widest text-amber-300">Private staging video</p>
@@ -204,33 +206,21 @@
       </section>
 
       <section :class="activeTab === 'me' ? '' : 'hidden'" class="mb-4 space-y-4 no-print" aria-label="Account and settings">
-        <header><h1 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">Me</h1><p class="mt-1 text-sm sdl-muted">Your account, access and preferences.</p></header>
+        <header><h1 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">Me</h1><p class="mt-1 text-sm sdl-muted">Your profile, family, privacy and preferences.</p></header>
         <div class="sdl-panel space-y-4 p-4 sm:p-5">
           <div class="flex min-w-0 items-center gap-3">
             <span aria-hidden="true" class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-950 text-xl font-bold text-cyan-200">{{ (authUser.email || '?').charAt(0).toUpperCase() }}</span>
             <div class="min-w-0 flex-1">
-              <p class="text-xs sdl-muted">Signed in as</p>
               <p class="break-all font-semibold text-white">{{ authUser.email || 'Signed-in account' }}</p>
-              <p class="mt-1 text-sm sdl-muted">{{ workspaceOptions.find(option=>option.id===workspaceMode)?.label || 'Limited access' }} workspace</p>
+              <p class="mt-0.5 text-xs sdl-muted">{{ workspaceOptions.find(option=>option.id===workspaceMode)?.label || 'Limited access' }} workspace<span v-if="authUser.email_confirmed_at"> · Verified email</span></p>
             </div>
           </div>
-          <div class="space-y-2 border-t border-slate-700 pt-3">
-            <h2 class="sdl-section-title">Workspace access</h2>
-            <div v-if="workspaceOptions.length" class="flex flex-wrap gap-2">
-              <span v-for="option in workspaceOptions" :key="option.id" class="rounded-lg border border-slate-600 bg-slate-950 px-3 py-1.5 text-sm" :class="option.id===workspaceMode ? 'text-cyan-200' : 'text-slate-300'">{{ option.label }}{{ option.id===workspaceMode ? ' · Active' : '' }}</span>
-            </div>
-            <p v-else class="text-sm sdl-muted">No enabled workspace</p>
-            <dl class="grid grid-cols-3 gap-2 pt-2">
-              <div class="min-w-0"><dt class="text-xs sdl-muted">Authorized clubs</dt><dd class="mt-1 text-xl font-semibold tabular-nums">{{ ordinaryOrganizations.length }}</dd></div>
-              <div class="min-w-0"><dt class="text-xs sdl-muted">Authorized teams</dt><dd class="mt-1 text-xl font-semibold tabular-nums">{{ ordinaryTeams.length }}</dd></div>
-              <div class="min-w-0"><dt class="text-xs sdl-muted">Verified guardian links</dt><dd class="mt-1 text-xl font-semibold tabular-nums">{{ guardianLinks.length }}</dd></div>
-            </dl>
-            <div v-if="ordinaryOrganizations.length || ordinaryTeams.length" class="flex flex-wrap gap-2 pt-1" aria-label="Authorized clubs and teams">
-              <span v-for="org in ordinaryOrganizations" :key="'org:' + org.id" class="rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-slate-200">{{ org.name || 'Authorized club' }}</span>
-              <span v-for="team in ordinaryTeams" :key="'team:' + team.id" class="rounded-lg border border-slate-600 bg-slate-950 px-2.5 py-1 text-xs font-semibold text-cyan-200">{{ team.name || 'Authorized team' }}</span>
-            </div>
-            <p class="text-xs sdl-muted">Access is determined by your verified membership and guardian links.</p>
+          <div v-if="workspaceOptions.length || ordinaryOrganizations.length || ordinaryTeams.length" class="flex flex-wrap items-center gap-2 border-t border-slate-700/70 pt-3" aria-label="Authorized clubs and teams">
+            <span v-for="option in workspaceOptions" :key="option.id" class="rounded-full border border-slate-600 bg-slate-950 px-2.5 py-1 text-xs font-semibold" :class="option.id===workspaceMode ? 'text-cyan-200' : 'text-slate-300'">{{ option.label }}{{ option.id===workspaceMode ? ' · Active' : '' }}</span>
+            <span v-for="org in ordinaryOrganizations" :key="'org:' + org.id" class="rounded-full border border-slate-700 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-slate-300">{{ org.name || 'Authorized club' }}</span>
+            <span v-for="team in ordinaryTeams" :key="'team:' + team.id" class="rounded-full border border-slate-600 bg-slate-950 px-2.5 py-1 text-xs font-semibold text-cyan-200">{{ team.name || 'Authorized team' }}</span>
           </div>
+          <p v-else class="text-sm sdl-muted">No enabled workspace</p>
         </div>
         <account-family-panel v-if="activeTab === 'me' && !authError && accountContext" :key="authUser.id" :user="authUser" :auth="loginController" :players="familyPlayers" :links="guardianLinks" :loading="loading"></account-family-panel>
         <!-- CONSENT-02 reuses the existing guardian-authorized club consent panel. -->
@@ -244,7 +234,8 @@
             </select>
           </label>
         </section>
-        <section class="sdl-panel flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5" aria-label="Account session">
+        <account-legal-panel v-if="auth02Available && !authError && accountContext && activeTab==='me'" :key="authUser.id + ':me'" :auth="loginController" :service="guardianService" :current-lang="currentLang" location="me"></account-legal-panel>
+        <section class="sdl-panel flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5 md:hidden" aria-label="Account session">
           <div><h2 class="sdl-section-title">Account session</h2><p class="text-sm sdl-muted">Sign out when you finish using this device.</p></div>
           <button type="button" @click="signOutAndClear" :disabled="authBusy" class="sdl-secondary px-4 py-2 text-sm font-semibold disabled:opacity-50">Sign out</button>
         </section>
@@ -259,13 +250,13 @@
       @unlock-coach="unlockCoachMode"></app-header>
 
     <!-- Presentation grouping only. Preserve the original mounted controllers and role scope. -->
-     <details :class="activeTab === 'me' && !isManagedWorkspace ? 'sdl-panel mb-4 p-4 no-print' : 'hidden'" :open="pilotController.enabled ? true : undefined" aria-label="Additional family and staff tools">
-       <summary class="min-h-11 cursor-pointer py-2 font-semibold">Family and staff tools{{ pilotController.enabled ? '' : ' · currently unavailable' }}</summary>
+     <details :class="activeTab === 'me' && !isManagedWorkspace ? (pilotController.enabled ? 'sdl-panel mb-4 p-4 no-print' : 'mb-2 px-1 text-xs sdl-muted no-print') : 'hidden'" :open="pilotController.enabled ? true : undefined" aria-label="Additional family and staff tools">
+       <summary class="cursor-pointer py-2 font-medium">Family and staff tools{{ pilotController.enabled ? '' : ' · currently unavailable' }}</summary>
        <p class="mb-2 text-sm sdl-muted">Invitations, private family information and scoped staff workflows, where available to your account.</p>
        <pilot-workspace :controller="pilotController"></pilot-workspace>
      </details>
-     <details :class="activeTab === 'me' && !isManagedWorkspace && enrollmentAdminController.visible.value ? 'sdl-panel mb-4 p-4 no-print' : 'hidden'" :open="enrollmentAdminController.enabled ? true : undefined" aria-label="Enrollment tools">
-       <summary class="min-h-11 cursor-pointer py-2 font-semibold">Club enrollment tools{{ enrollmentAdminController.enabled ? '' : ' · currently unavailable' }}</summary>
+     <details :class="activeTab === 'me' && !isManagedWorkspace && enrollmentAdminController.visible.value ? (enrollmentAdminController.enabled ? 'sdl-panel mb-4 p-4 no-print' : 'mb-2 px-1 text-xs sdl-muted no-print') : 'hidden'" :open="enrollmentAdminController.enabled ? true : undefined" aria-label="Enrollment tools">
+       <summary class="cursor-pointer py-2 font-medium">Club enrollment tools{{ enrollmentAdminController.enabled ? '' : ' · currently unavailable' }}</summary>
        <club-enrollment-admin :controller="enrollmentAdminController"></club-enrollment-admin>
      </details>
     <!-- Private staging avatars: all available profiles are server-filtered. -->
@@ -347,14 +338,16 @@
         <span aria-hidden="true" class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-blue-950 text-xl text-blue-200">{{d.icon}}</span><span class="flex-1"><span class="block text-lg font-bold text-white">{{t(d.label)}}</span><span class="block text-xs text-slate-400">{{d.description}}</span></span><span aria-hidden="true" class="text-slate-400">›</span>
       </button><p v-if="!videoDestinations.length" class="text-sm text-slate-400">No authorized video destination.</p>
     </section>
-    <button v-if="activeTab==='videos' && mediaOriginAllowed && videoSection!=='landing' && !authError" type="button" @click="changeVideoSection('landing')" :disabled="videoSectionBusy" class="mb-4 min-h-11 rounded-lg px-3 text-blue-300">← Videos</button>
+    <div v-if="activeTab==='videos' && mediaOriginAllowed && videoSection!=='landing' && !authError" class="mb-3 flex flex-wrap items-center justify-between gap-2 no-print">
+      <button type="button" @click="changeVideoSection('landing')" :disabled="videoSectionBusy" class="sdl-secondary px-3 py-2 text-xs font-semibold">← Videos</button>
+      <button v-if="videos.secondaryShared.value && (videoSection==='mine' || videoSection==='shared')"
+        type="button" :aria-pressed="videoSection==='shared'" :disabled="videoSectionBusy"
+        class="sdl-secondary px-3 py-2 text-xs font-semibold" @click="changeVideoSection('shared')">{{t('videoTeam')}}</button>
+    </div>
     <coach-batch-upload v-if="activeTab==='videos' && videoSection==='batch' && batchAllowed"
       ref="batchPage" :key="videos.revision.value" :auth="loginController" :roster="coachRoster"></coach-batch-upload>
     <section v-if="activeTab === 'videos' && mediaOriginAllowed && !authError && !['landing','batch'].includes(videoSection)"
       class="mb-4 space-y-2 no-print" :aria-label="t('videoSections')">
-      <button v-if="videos.secondaryShared.value && (videoSection==='mine' || videoSection==='shared')"
-        type="button" :aria-pressed="videoSection==='shared'" :disabled="videoSectionBusy"
-        class="sdl-secondary min-h-11 px-4 py-2" @click="changeVideoSection('shared')">{{t('videoTeam')}}</button>
       <template v-if="videoSection==='staff'">
         <label v-if="videos.staffScopes.value.length>1" class="block max-w-lg text-sm">{{t('videoStaffScope')}}
           <select class="block min-h-11 w-full rounded-lg bg-slate-950 p-2 text-base" :disabled="videoSectionBusy"
@@ -400,8 +393,8 @@
     <!-- Keep the existing gated workspace mounted and reachable, after the primary roster/library.
          The details disclosure changes presentation only; it does not enable any operation. -->
     <details :open="submissionController.enabled ? true : undefined"
-      :class="!isManagedWorkspace && (activeTab === 'team' || activeTab === 'stats' || (activeTab === 'videos' && mediaOriginAllowed && isVideoLibrary)) && currentView !== 'player' ? 'mt-4 rounded-xl border border-slate-700 p-3 no-print' : 'hidden'">
-      <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold text-slate-300">{{ submissionController.enabled ? 'Submissions and Clubhouse' : 'Submissions and Clubhouse · currently unavailable' }}</summary>
+      :class="!isManagedWorkspace && (activeTab === 'team' || activeTab === 'stats' || (activeTab === 'videos' && mediaOriginAllowed && isVideoLibrary)) && currentView !== 'player' ? (submissionController.enabled ? 'mt-4 rounded-xl border border-slate-700 p-3 no-print' : 'mt-3 px-1 text-xs sdl-muted no-print') : 'hidden'">
+      <summary class="cursor-pointer py-2 font-medium">{{ submissionController.enabled ? 'Submissions and Clubhouse' : 'Submissions and Clubhouse · currently unavailable' }}</summary>
       <submission-workspace :show-performance-review="activeTab !== 'stats'" :controller="submissionController" :pilot-controller="pilotController" :t="t"></submission-workspace>
     </details>
 

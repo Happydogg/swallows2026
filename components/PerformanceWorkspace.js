@@ -90,13 +90,13 @@ export const PerformanceWorkspace = {
           class="min-h-11 flex-1 rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-60">{{ item.label }}</button>
       </nav>
       <slot v-if="organized && section==='overview'" name="overview"></slot>
-      <header v-if="organized && section!=='review'" class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-lg font-bold">{{ section==='record' ? 'Record measurement' : 'Performance measurements' }}</h2>
-        <button v-if="playerId" type="button" :class="secondaryClass" :disabled="busy" @click="refresh">Refresh measurements</button>
+      <header v-if="organized && section==='record'" class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-lg font-bold">Record measurement</h2>
+        <button v-if="playerId" type="button" :class="secondaryClass" :disabled="busy" @click="refresh">Refresh</button>
       </header>
-      <p v-if="organized && !playerId && players.length && section!=='review'" class="text-sm text-slate-300">Choose an authorized player to continue.</p>
-      <p v-if="!players.length" class="text-sm text-slate-300">No players are available in this scope.</p>
-      <p v-if="busy" class="text-sm text-slate-300" role="status">Updating performance measurements…</p>
+      <p v-if="organized && !playerId && players.length && section!=='review'" class="text-sm sdl-muted">Choose an authorized player to continue.</p>
+      <p v-if="!players.length" class="text-sm sdl-muted">No players are available in this scope.</p>
+      <p v-if="busy" class="text-sm sdl-muted" role="status">Updating performance measurements…</p>
       <p v-if="error" class="break-words text-sm text-rose-300" role="alert">{{ error }}</p>
       <p v-if="notice" class="text-sm text-emerald-200" role="status">{{ notice }}</p>
       <form v-if="ready && (!organized || section==='record')" class="space-y-4 border-t border-slate-700 pt-4" @submit.prevent="save">
@@ -128,25 +128,34 @@ export const PerformanceWorkspace = {
           </div>
         </fieldset>
       </form>
-      <div v-if="ready && (!organized || section==='overview')" class="space-y-3">
-        <h3 class="font-semibold">Measurement history &amp; revisions</h3>
-        <p v-if="!rows.length" class="text-sm text-slate-300">No measurements have been entered.</p>
-        <article v-for="row in rows" :key="row.id" class="space-y-2 border-t border-slate-700 py-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h4 class="font-semibold">{{ row.protocol_label || row.protocol_id }}</h4>
-            <span class="rounded-md px-2 py-1 text-xs font-semibold" :class="row.superseded_by ? 'bg-slate-800 text-slate-300' : row.status==='approved' ? 'bg-emerald-950 text-emerald-200' : 'bg-slate-800 text-slate-200'">{{ row.superseded_by ? 'Superseded' : statuses[row.status] }}</span>
-          </div>
-          <p class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><strong class="text-lg tabular-nums" :class="row.superseded_by ? 'text-slate-400 line-through' : 'text-white'">{{ row.value }} {{ row.unit }}</strong><span class="text-sm sdl-muted">{{ row.measurement_date }}</span></p>
-          <p v-if="row.evidence" class="whitespace-pre-wrap break-words text-sm text-slate-300">{{ row.evidence }}</p>
-          <p v-if="row.review_note" class="whitespace-pre-wrap break-words text-sm text-slate-300">Coach note: {{ row.review_note }}</p>
-          <details class="text-sm text-slate-300">
-            <summary class="min-h-10 cursor-pointer py-2">Revision history · revision {{ row.revision }}</summary>
-            <p v-if="earlier(row)">Previous result: {{ earlier(row).value }} {{ earlier(row).unit }} · {{ earlier(row).measurement_date }}</p>
-            <p v-else-if="row.supersedes">Previous result is outside the loaded history.</p>
-            <p v-for="(event,index) in row.history" :key="index" class="break-words py-1">{{ event.action?.replaceAll('_',' ') }} · {{ event.at }}<span v-if="event.details?.reason || event.details?.note"> · {{ event.details.reason || event.details.note }}</span></p>
-          </details>
-          <button v-if="official && row.status==='approved' && !row.superseded_by && protocols.some(p=>p.id===row.protocol_id)" type="button" :class="secondaryClass" :disabled="busy" @click="startCorrection(row)">Correct official result</button>
-        </article>
+      <div v-if="ready && (!organized || section==='overview')" class="space-y-3 border-t border-slate-700/70 pt-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="sdl-section-title">Measurement history</h3>
+          <button v-if="organized && playerId" type="button" :class="secondaryClass" :disabled="busy" @click="refresh">Refresh</button>
+        </div>
+        <p v-if="!rows.length" class="text-sm sdl-muted">No measurements have been entered yet.</p>
+        <div v-else class="space-y-2.5">
+          <article v-for="row in rows" :key="row.id" class="sdl-inset space-y-2 p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h4 class="font-semibold">{{ row.protocol_label || row.protocol_id }}</h4>
+              <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="row.superseded_by ? 'bg-slate-800 text-slate-300' : row.status==='approved' ? 'bg-emerald-950 text-emerald-200' : 'bg-slate-800 text-slate-200'">{{ row.superseded_by ? 'Superseded' : statuses[row.status] }}</span>
+            </div>
+            <p class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><strong class="text-lg tabular-nums" :class="row.superseded_by ? 'text-slate-400 line-through' : 'text-white'">{{ row.value }} {{ row.unit }}</strong><span class="text-xs sdl-muted">{{ row.measurement_date }}</span></p>
+            <p v-if="row.evidence" class="whitespace-pre-wrap break-words text-sm sdl-muted">{{ row.evidence }}</p>
+            <p v-if="row.review_note" class="whitespace-pre-wrap break-words text-sm text-cyan-200">Coach note: {{ row.review_note }}</p>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <details class="text-xs sdl-muted">
+                <summary class="cursor-pointer py-1">Revision {{ row.revision }}</summary>
+                <div class="mt-1 space-y-1">
+                  <p v-if="earlier(row)">Previous result: {{ earlier(row).value }} {{ earlier(row).unit }} · {{ earlier(row).measurement_date }}</p>
+                  <p v-else-if="row.supersedes">Previous result is outside the loaded history.</p>
+                  <p v-for="(event,index) in row.history" :key="index" class="break-words">{{ event.action?.replaceAll('_',' ') }} · {{ event.at }}<span v-if="event.details?.reason || event.details?.note"> · {{ event.details.reason || event.details.note }}</span></p>
+                </div>
+              </details>
+              <button v-if="official && row.status==='approved' && !row.superseded_by && protocols.some(p=>p.id===row.protocol_id)" type="button" class="sdl-secondary px-3 py-1.5 text-xs font-semibold" :disabled="busy" @click="startCorrection(row)">Correct official result</button>
+            </div>
+          </article>
+        </div>
       </div>
       <template v-if="mode==='coach' && teams.length && (!organized || section==='review')">
         <label class="block max-w-lg text-sm font-semibold">Team to review

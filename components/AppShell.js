@@ -69,12 +69,11 @@ export const AppShell = {
       </aside>
 
       <div class="min-w-0 flex-1 pb-24 md:pb-5">
-        <header class="sd-chrome sd-header mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-700/70 bg-slate-950/80 px-3 py-3 sm:px-4 no-print">
+        <header class="sd-chrome sd-header mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-700/70 bg-slate-950/80 px-3 py-2.5 sm:px-4 no-print">
           <div class="flex min-w-0 flex-1 items-center">
             <div class="min-w-0 w-full">
               <picture class="sd-brand-header md:hidden"><source media="(prefers-color-scheme: dark)" srcset="./assets/brand/horizontal-dark.svg"><img src="./assets/brand/horizontal-light.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
-              <p class="hidden font-bold md:block sd-header-title">Sideline Diary</p>
-              <p class="text-xs text-slate-400">{{ displayOptions.find(option=>option.id===mode)?.label || 'My account' }} · {{ destinations.find(item=>item.id===activeTab)?.text || 'Home' }}</p>
+              <p class="text-xs font-medium text-slate-400 md:text-sm">{{ displayOptions.find(option=>option.id===mode)?.label || 'My account' }} · <span class="font-semibold text-white md:text-inherit sd-header-title">{{ destinations.find(item=>item.id===activeTab)?.text || 'Home' }}</span></p>
             </div>
           </div>
           <div class="flex shrink-0 items-center gap-2">

@@ -47,26 +47,24 @@ export const CoachTeamRoster = {
       <div v-else-if="!displayedRoster.length" class="rounded-xl border border-slate-700 bg-slate-800 p-6 text-slate-400 text-center">
         {{ roster.length ? 'No players match these filters.' : 'No players assigned to your coached teams.' }}
       </div>
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2">
         <article v-for="player in displayedRoster" :key="player.team_id + ':' + player.id"
-          class="sdl-panel p-4">
-          <div class="flex items-start justify-between gap-2">
-            <button type="button" @click="$emit('open-profile',player)" class="flex min-w-0 items-center gap-3 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" :aria-label="'Open '+player.preferred_name+' player profile'">
-              <img v-if="avatarFor(player)" :src="avatarFor(player)" alt="" class="h-14 w-14 shrink-0 rounded-xl border border-blue-400/40 bg-blue-950 object-cover"/>
-              <span v-else class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-slate-600 bg-slate-900 text-blue-300">#{{ player.jersey || '–' }}</span>
-              <span class="min-w-0">
-                <span class="block truncate text-white font-semibold">{{ player.preferred_name }}</span>
-                <span class="block truncate text-slate-400 text-xs">{{ player.team_name }}</span>
-                <span v-if="avatarFor(player).startsWith('/assets/demo-players/')" class="mt-0.5 block text-[10px] font-bold uppercase text-amber-300">Synthetic demo portrait</span>
-              </span>
-            </button>
-            <span class="text-blue-300 text-sm font-mono">#{{ player.jersey ?? '--' }}</span>
+          class="sdl-panel flex flex-col justify-between gap-3 p-4">
+          <div class="flex items-center gap-3">
+            <img v-if="avatarFor(player)" :src="avatarFor(player)" alt="" class="h-14 w-14 shrink-0 rounded-xl border border-blue-400/40 bg-blue-950 object-cover"/>
+            <span v-else class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-slate-600 bg-blue-950 font-mono text-base font-black text-cyan-200">#{{ player.jersey || '–' }}</span>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <span class="truncate text-base font-bold text-white">{{ player.preferred_name }}</span>
+                <span v-if="avatarFor(player)" class="shrink-0 font-mono text-xs font-semibold text-blue-300">#{{ player.jersey ?? '–' }}</span>
+              </div>
+              <p class="truncate text-xs sdl-muted">{{ player.team_name }}<span v-if="player.position"> · {{ player.position }}</span></p>
+              <p class="mt-0.5 text-xs sdl-muted">B {{ player.bats || '–' }} / T {{ player.throws || '–' }}<span v-if="avatarFor(player).startsWith('/assets/demo-players/')" class="ml-1.5 rounded bg-amber-950/50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">Demo</span></p>
+            </div>
           </div>
-          <p class="mt-3 text-sm text-slate-200">{{ player.position || 'Position not set' }}</p>
-          <p class="text-xs text-slate-400 mt-1">Throws {{ player.throws || '--' }} · Bats {{ player.bats || '--' }}</p>
-          <div class="mt-3 flex flex-wrap gap-2">
-            <button type="button" @click="$emit('open-profile',player)" class="sdl-primary px-3 py-2.5 text-sm font-semibold">View player profile →</button>
-            <button v-if="showReview" type="button" @click="$emit('open-review',player.team_id)" class="rounded-lg border border-slate-600 bg-slate-700 px-3 py-2.5 text-sm">Team review</button>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" @click="$emit('open-profile',player)" :aria-label="'Open '+player.preferred_name+' player profile'" class="sdl-primary flex-1 px-3 py-2 text-sm font-semibold">Profile →</button>
+            <button v-if="showReview" type="button" @click="$emit('open-review',player.team_id)" class="sdl-secondary px-3 py-2 text-sm font-semibold">Review</button>
           </div>
         </article>
       </div>

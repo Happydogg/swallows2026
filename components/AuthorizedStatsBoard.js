@@ -39,33 +39,31 @@ export const AuthorizedStatsBoard = {
   template:`
     <section :class="contextOnly ? 'space-y-3' : 'space-y-4 border-t border-slate-700 pt-4'"
       aria-label="Live authorized player growth statistics">
-      <div v-if="!contextOnly" class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p class="sr-only">Live staging measurements</p>
-          <h2 class="sdl-section-title text-white">Player development</h2>
-          <p class="mt-2 max-w-2xl text-sm text-slate-400">Recorded results over time. Compare measurements only within the same testing protocol.</p>
-        </div>
+      <div v-if="!contextOnly" class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="sdl-section-title text-white">Player development</h2>
         <button type="button" @click="selectedId && select(selectedId)" :disabled="busy || !selectedId"
-          class="sdl-secondary px-3 py-2 text-sm font-semibold disabled:opacity-50">
+          class="sdl-secondary px-3 py-1.5 text-xs font-semibold disabled:opacity-50">
           Refresh trends
         </button>
       </div>
-      <label v-if="!resultsOnly" class="block max-w-lg text-sm font-bold text-slate-300">
-        Choose player
-        <select :value="selectedId" @change="select($event.target.value)"
-          class="mt-2 w-full rounded-xl border border-slate-600 bg-slate-950 px-4 py-3 text-base text-white">
-          <option value="">Select an authorized player</option>
-          <option v-for="p in players" :key="p.id" :value="p.id">#{{ p.jersey || '–' }} · {{ p.preferred_name || 'Player' }}</option>
-        </select>
-      </label>
-      <div v-if="selected && !resultsOnly" class="flex flex-wrap items-center gap-3 py-1">
-        <img v-if="selected.photo_url && !selected.photo_url.startsWith('sdl-private-avatar:')"
-          :src="selected.photo_url" alt="" class="h-14 w-14 rounded-xl object-cover">
-        <div>
-          <p class="font-bold text-white">{{ selected.preferred_name }}</p>
-          <p class="text-xs text-slate-400">#{{ selected.jersey || '–' }} · {{ sessions.length }} recorded session{{ sessions.length===1?'':'s' }}</p>
+      <div v-if="!resultsOnly" class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <label class="block min-w-0 flex-1 max-w-md text-xs font-semibold sdl-muted">
+          Choose player
+          <select :value="selectedId" @change="select($event.target.value)"
+            class="mt-1.5 w-full min-h-11 rounded-xl border border-slate-600 bg-slate-950 px-3 py-2 text-base font-semibold text-white">
+            <option value="">Select an authorized player</option>
+            <option v-for="p in players" :key="p.id" :value="p.id">#{{ p.jersey || '–' }} · {{ p.preferred_name || 'Player' }}</option>
+          </select>
+        </label>
+        <div v-if="selected" class="flex items-center gap-2.5">
+          <img v-if="selected.photo_url && !selected.photo_url.startsWith('sdl-private-avatar:')"
+            :src="selected.photo_url" alt="" class="h-11 w-11 shrink-0 rounded-xl object-cover">
+          <div class="min-w-0">
+            <p class="truncate text-sm font-bold text-white">{{ selected.preferred_name }}</p>
+            <p class="text-xs sdl-muted">{{ sessions.length }} session{{ sessions.length===1?'':'s' }}</p>
+          </div>
+          <button type="button" @click="$emit('open-profile',selected)" class="sdl-secondary ml-auto px-3 py-2 text-xs font-semibold">Profile →</button>
         </div>
-        <button type="button" @click="$emit('open-profile',selected)" class="sdl-secondary ml-auto px-3 py-2 text-sm font-semibold">View profile</button>
       </div>
       <template v-if="!contextOnly">
       <p v-if="busy" class="rounded-xl bg-slate-950 p-4 text-sm text-slate-300" role="status">
@@ -105,7 +103,10 @@ export const AuthorizedStatsBoard = {
             </table>
           </div>
         </details>
-        <p class="text-xs leading-relaxed text-slate-400">Only current recorded results appear here; superseded measurements remain in revision history. These are not automatically approved medical or coaching benchmarks. Lower sprint times are faster; no injury-risk claim is made.</p>
+        <details class="text-xs sdl-muted">
+          <summary class="cursor-pointer py-1">About these measurements</summary>
+          <p class="mt-1.5 leading-relaxed">Compare results only within the same testing protocol. Only current recorded results appear here; superseded measurements remain in revision history. These are not automatically approved medical or coaching benchmarks. Lower sprint times are faster; no injury-risk claim is made.</p>
+        </details>
       </template>
       </template>
     </section>

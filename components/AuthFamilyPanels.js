@@ -101,20 +101,29 @@ export const GuardianInvitationCenter={
  },
  template:`
  <div class="space-y-4" aria-label="Account and family management">
-  <section class="sdl-panel space-y-3 p-4 sm:p-5" aria-label="My account"><h2 class="sdl-section-title">My account</h2>
-   <dl class="grid gap-3 text-sm sm:grid-cols-2"><div class="sdl-inset p-3"><dt class="text-xs sdl-muted">Full name</dt><dd class="mt-1 font-semibold">{{name}}</dd></div><div class="sdl-inset p-3"><dt class="text-xs sdl-muted">Email</dt><dd class="mt-1 break-all font-semibold">{{user.email||'Not available'}} <span class="font-normal sdl-muted">· {{emailVerified?'Verified':'Verification status unavailable'}}</span></dd></div><div class="sdl-inset p-3"><dt class="text-xs sdl-muted">Mobile number</dt><dd class="mt-1">Not available <span class="text-xs sdl-muted">· not a login method</span></dd></div><div class="sdl-inset p-3"><dt class="text-xs sdl-muted">Google connection</dt><dd class="mt-1 font-semibold">{{google}}</dd></div></dl>
-   <div class="flex flex-wrap items-center gap-2"><button v-if="auth?.providerEnabled" type="button" @click="managePassword" :disabled="auth.authBusy.value" class="sdl-secondary px-3 py-2 text-sm font-semibold">Manage password</button><p v-if="auth?.authNotice.value" role="status" class="text-sm text-emerald-200">{{auth.authNotice.value}}</p><p v-if="auth?.authError.value" role="alert" class="text-sm text-rose-200">{{auth.authError.value}}</p></div><p class="text-xs sdl-muted">Use Preferences below to change language.</p>
-  </section>
-  <section class="sdl-panel space-y-3 p-4 sm:p-5" aria-label="My children"><h2 class="sdl-section-title">My children</h2><p v-if="loading" role="status" class="text-sm sdl-muted">Loading available family profiles…</p>
+  <section class="sdl-panel space-y-3 p-4 sm:p-5" aria-label="My children">
+   <h2 class="sdl-section-title">My children</h2>
+   <p v-if="loading" role="status" class="text-sm sdl-muted">Loading available family profiles…</p>
    <div v-if="players.length" class="grid gap-2.5 sm:grid-cols-2">
     <article v-for="p in players" :key="p.id" class="sdl-inset flex items-center gap-3 p-3">
      <span aria-hidden="true" class="grid h-11 w-11 shrink-0 place-content-center rounded-xl bg-blue-950 font-mono text-sm font-black text-cyan-200">#{{p.jersey||'–'}}</span>
      <div class="min-w-0 flex-1"><p class="truncate font-bold">{{p.preferred_name||'Player'}}</p><p class="mt-0.5 truncate text-xs sdl-muted">{{childSummary(p)}}</p></div>
     </article>
    </div>
-   <p v-if="!loading&&!players.length" class="text-sm sdl-muted">No linked player profiles are available in this workspace. Switch to Family if available.</p>
-   <p class="text-sm sdl-muted">To accept an additional child, open the private invitation link from your Team Manager.</p><p class="text-xs sdl-muted">Contact your Team Manager to request a family association correction.</p>
+   <p v-if="!loading&&!players.length" class="text-sm sdl-muted">No linked player profiles in this workspace.</p>
+   <p class="text-xs sdl-muted">Contact your Team Manager to add another child or request a family association correction.</p>
   </section>
-  <section class="sdl-panel space-y-2 p-4 sm:p-5" aria-label="Privacy and consent overview"><h2 class="sdl-section-title">Privacy and consent</h2><p class="text-sm sdl-muted">Account access, guardian association and optional media sharing are separate. Existing media consent controls remain available in your authorized Family workspace.</p><p class="text-xs sdl-muted">Review current legal documents in Me.</p></section>
+  <section class="sdl-panel space-y-3 p-4 sm:p-5" aria-label="My account">
+   <h2 class="sdl-section-title">Account details</h2>
+   <dl class="grid gap-2.5 text-sm sm:grid-cols-2">
+    <div class="sdl-inset p-3"><dt class="text-xs sdl-muted">Full name</dt><dd class="mt-1 font-semibold">{{name}}</dd></div>
+    <div class="sdl-inset p-3"><dt class="text-xs sdl-muted">Google sign-in</dt><dd class="mt-1 font-semibold">{{google}}</dd></div>
+   </dl>
+   <div v-if="auth?.providerEnabled || auth?.authNotice.value || auth?.authError.value" class="flex flex-wrap items-center gap-2">
+    <button v-if="auth?.providerEnabled" type="button" @click="managePassword" :disabled="auth.authBusy.value" class="sdl-secondary px-3 py-2 text-sm font-semibold">Reset / manage password</button>
+    <p v-if="auth?.authNotice.value" role="status" class="text-sm text-emerald-200">{{auth.authNotice.value}}</p>
+    <p v-if="auth?.authError.value" role="alert" class="text-sm text-rose-200">{{auth.authError.value}}</p>
+   </div>
+  </section>
  </div>`
 };

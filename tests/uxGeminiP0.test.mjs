@@ -62,9 +62,35 @@ test('Me tab renders verified club and team names and MediaConsentPanel shows cl
   const html = read('index.html');
   assert.match(html, /aria-label="Authorized clubs and teams"/);
   assert.match(html, /v-for="team in ordinaryTeams"/);
+  const meHeading = html.indexOf('aria-label="Account and settings"');
+  const meLegal = html.indexOf('location="me"');
+  assert.ok(meHeading > 0 && meLegal > meHeading, 'AccountLegalPanel on Me must appear inside/below Me section heading');
 
   const consent = read('components/MediaConsentPanel.js');
   assert.match(consent, /Re-acceptance is currently unavailable for this profile\./);
   assert.match(consent, /Withdraw sharing consent/);
   assert.match(consent, /Grant sharing consent/);
+});
+
+test('Declutter pass removes staging jargon from Parent Team and simplifies ActionCenter and VideoLibrary', async () => {
+  const runtime = process.env.SDL004_VUE_RUNTIME;
+  if (runtime) globalThis.Vue = await import(pathToFileURL(runtime).href);
+
+  const browser = read('components/StagingDataBrowser.js');
+  assert.doesNotMatch(browser, /Connected to SDL staging/);
+  assert.match(browser, /open-profile/);
+
+  const videoLib = read('components/VideoLibrary.js');
+  assert.doesNotMatch(videoLib, /Private staging media|Parent submissions and Team Clubhouse/);
+
+  const { ActionCenter } = await import('../components/ActionCenter.js');
+  const emptySetup = ActionCenter.setup({ items: [], status: 'ready' }, { emit() {} });
+  assert.equal(emptySetup.visible.value, false);
+
+  const singleOptional = ActionCenter.setup({
+    items: [{ kind: 'media_consent', available: true, description: 'Optional video sharing' }],
+    status: 'ready'
+  }, { emit() {} });
+  assert.equal(singleOptional.visible.value, true);
+  assert.equal(singleOptional.compactOptional.value, true);
 });
