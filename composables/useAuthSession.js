@@ -99,7 +99,7 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
     const action=++actionVersion;
     authBusy.value=true;authError.value='';authNotice.value='';
     try{const r=await work();if(r.error)throw r.error;if(action===actionVersion&&!disposed)success?.();}
-    catch{if(action===actionVersion&&!disposed)authError.value='Authentication could not be completed. Check your details and try again.';}
+    catch{if(action===actionVersion&&!disposed){const message='Authentication could not be completed. Check your details and try again.';if(authUser.value&&!recoveryMode.value)authNotice.value=message;else authError.value=message;}}
     finally{if(action===actionVersion&&!disposed)authBusy.value=false;}
   }
   function requestEmailOtp(){

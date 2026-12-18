@@ -324,8 +324,7 @@ test('prepared phone OTP and invitation onboarding interfaces validate inputs an
   assert.match(h.app.authError.value, /6-digit/i);
   h.app.loginOtpCode.value = '123456';
   h.app.verifyOtpCode();
-  assert.equal(h.app.authError.value, '');
-  assert.match(h.app.authNotice.value, /awaits backend OTP provider/i);
+  assert.match(h.app.authError.value, /Request a code for this email first/i);
 
   h.app.setAuthMethod('invite');
   h.app.inviteCode.value = 'short';

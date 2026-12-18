@@ -129,7 +129,7 @@ export async function harness(t, initialUser = null, options = {}) {
     if (!modules.has(file)) {
       let source=fs.readFileSync(file,'utf8');
       // Synthetic test only: simulate separate legal/backend release approval.
-      if(options.consent02Accepted===true&&file===path.join(root,'js/onboardingConsent02.js'))source=source.replace('CONSENT02_RELEASE_ACCEPTED=false','CONSENT02_RELEASE_ACCEPTED=true');
+      if(options.consent02Accepted===true&&file===path.join(root,'js/onboardingConsent02.js'))source=source.replace(/CONSENT02_RELEASE_ACCEPTED=globalThis\.location\?\.origin==='https:\/\/sdl-ux-live\.pages\.dev'/,'CONSENT02_RELEASE_ACCEPTED=true');
       if(options.submissionsEnabled===true&&file===path.join(root,'js/config.js'))source=source.replace('SUBMISSION_FEATURES_ENABLED = false','SUBMISSION_FEATURES_ENABLED = true');
       modules.set(file,new vm.SourceTextModule(source,{context,identifier:file}));
     }
