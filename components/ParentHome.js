@@ -114,12 +114,6 @@ export const ParentHome = {
   },
   template: `
   <section class="sd-parent-modern sd-dark-region relative min-w-0 max-w-full overflow-x-clip" aria-label="Parent home">
-    <div class="sd-ambient-layer" aria-hidden="true">
-      <div class="sd-ambient-glow-1"></div>
-      <div class="sd-ambient-glow-2"></div>
-      <div class="sd-ambient-glow-3"></div>
-    </div>
-
     <div class="relative z-10 space-y-5 lg:space-y-6">
       <!-- Top Bar: Warm Greeting, Philosophy, Multi-Child Switcher & Family Only Badge -->
       <header class="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
