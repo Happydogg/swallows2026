@@ -52,7 +52,7 @@ import { AvatarManager } from '../components/AvatarManager.js';
 import { useAvatarManager } from '../composables/useAvatarManager.js';
 import { publicAvatarOrFallback } from './avatarService.js';
 import { InviteOnboarding } from '../components/InviteOnboarding.js';
-import {supabaseClient} from './config.js';
+import {SUPABASE_URL,SUPABASE_ANON_KEY,supabaseClient} from './config.js';
 import {createGuardianOnboardingService} from './guardianOnboardingService.js';
 import {useGuardianInvitation} from '../composables/useGuardianInvitation.js';
 import {AccountLegalPanel} from '../components/AccountLegalPanel.js';
@@ -124,7 +124,7 @@ createApp({
 
       }
     });
-    const guardianService=markRaw(createGuardianOnboardingService({client:supabaseClient,captureSession:auth.captureInvitationSession,isCurrentSession:auth.isCurrentInvitationSession}));
+    const guardianService=markRaw(createGuardianOnboardingService({client:supabaseClient,captureSession:auth.captureInvitationSession,isCurrentSession:auth.isCurrentInvitationSession,inviteEmailEndpoint:SUPABASE_URL+'/functions/v1/guardian-invitation-email',publishableKey:SUPABASE_ANON_KEY}));
     let redirectStorage;try{redirectStorage=window.sessionStorage;}catch{}
     const registration=useRegistrationAcceptance({service:guardianService,client:supabaseClient,storage:redirectStorage,origin:window.location.origin});
     const guardianInvitation=useGuardianInvitation({auth,service:guardianService,registration,onLinked:async({video}={})=>{const before=auth.captureIdentity();pendingInvitation.value=false;await auth.reloadMemberships();const after=auth.captureIdentity();if(before.userId!==after.userId||before.version!==after.version||!auth.isVerifiedGuardian.value||auth.authError.value)return;requestedWorkspace.value='family';activeTab.value='home';await loadWorkspace();if(auth.isCurrentIdentity(after)&&video?.requested)onboardingVideoResult.value=video;}});

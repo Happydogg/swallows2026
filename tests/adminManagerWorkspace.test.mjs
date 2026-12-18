@@ -311,6 +311,70 @@ test('Club Admin and Team Manager workspaces render Team Hub, Staff delegation, 
   await Vue.nextTick();
   assert.doesNotMatch(flatten(host), /Archive this team/);
 
+  // 7. Team Manager -> Invites tab connects Send & Resend buttons to guardian-invitation-email Edge Function.
+  const INVITE_ID = '88888888-8888-4888-8888-888888888888';
+  const TOKEN_1 = 'a'.repeat(64);
+  const TOKEN_2 = 'b'.repeat(64);
+  const edgeRequests = [];
+  let nextDelivery = 'accepted';
+  let nextToken = TOKEN_1;
+  h.fetchImpl = async (url, options) => {
+    edgeRequests.push({ url, method: options.method, headers: options.headers, body: JSON.parse(options.body) });
+    return new Response(JSON.stringify({
+      id: INVITE_ID,
+      token: nextToken,
+      revision: edgeRequests.length,
+      expires_at: '2026-12-25T00:00:00Z',
+      delivery_status: nextDelivery
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  h.rows.sdl_auth_onboarding_list = [];
+
+  // Re-login with email_confirmed_at so verifiedInvitationUser fencing is active for invitation writes.
+  await h.app.signOutAndClear();
+  h.loginUser = { ...user(ACTOR_ID), email_confirmed_at: '2026-12-01T00:00:00Z' };
+  await h.app.signInAndLoad();
+  await h.app.changeWorkspace('manager');
+  await h.app.openManagedSection('invites');
+  await until(() => /No invitations returned for this team/.test(flatten(host)));
+  assert.match(flatten(host), /Send invitation email/);
+
+  // Select player checkbox, fill guardian details, and submit issue -> delivery_status: accepted
+  const playerCheckbox = elements(host).find(n => n.type === 'input' && n.props.type === 'checkbox' && n.props['aria-label'] === 'Select Ethan Chen');
+  assert.ok(playerCheckbox, 'Player selection checkbox renders');
+  playerCheckbox.props['onUpdate:modelValue']([PLAYER_1]);
+  const textInputs = elements(host).filter(n => n.type === 'input' && n.props.autocomplete === 'off');
+  textInputs[0].props['onUpdate:modelValue']('Amy Chen');
+  textInputs[1].props['onUpdate:modelValue']('amy.chen@example.invalid');
+  await Vue.nextTick();
+
+  const inviteForm = elements(host).find(n => n.type === 'form' && flatten(n).includes('Send invitation email'));
+  await inviteForm.props.onSubmit({ preventDefault() {} });
+  await until(() => /Invitation email accepted for delivery/.test(flatten(host)));
+  assert.equal(edgeRequests.length, 1);
+  assert.equal(edgeRequests[0].url, 'https://wvurolqbjhuckkkjiiiv.supabase.co/functions/v1/guardian-invitation-email');
+  assert.equal(edgeRequests[0].body.action, 'issue');
+  assert.equal(edgeRequests[0].body.email, 'amy.chen@example.invalid');
+  const linkInput = () => elements(host).find(n => n.type === 'input' && n.props['aria-label'] === 'Private invitation link');
+  assert.equal(linkInput().props.value, 'https://sdl-ux-live.pages.dev/#guardian-invite=' + TOKEN_1);
+
+  // Refresh invitations -> Resend invitation email with simulated provider failure -> retains manual link fallback, no auto-retry!
+  h.rows.sdl_auth_onboarding_list = [{
+    id: INVITE_ID, status: 'pending', revision: 1, name: 'Amy Chen', email: 'amy.chen@example.invalid',
+    relationship: 'parent', expires_at: '2026-12-25', players: [{ id: PLAYER_1, name: 'Ethan Chen', jersey: '12' }]
+  }];
+  findButton('Refresh invitations').props.onClick();
+  await until(() => /Resend invitation email/.test(flatten(host)));
+  nextDelivery = 'failed';
+  nextToken = TOKEN_2;
+  findButton('Resend invitation email').props.onClick();
+  await Vue.nextTick();
+  findButton('Confirm change').props.onClick();
+  await until(() => /Automatic email delivery failed/.test(flatten(host)));
+  assert.equal(edgeRequests.length, 2, 'No automatic retry on failed delivery');
+  assert.deepEqual({ ...edgeRequests[1].body }, { action: 'resend', invitation_id: INVITE_ID, revision: 1 });
+  assert.equal(linkInput().props.value, 'https://sdl-ux-live.pages.dev/#guardian-invite=' + TOKEN_2);
+
   // Sign out clears everything.
   await h.app.signOutAndClear();
   await Vue.nextTick();
