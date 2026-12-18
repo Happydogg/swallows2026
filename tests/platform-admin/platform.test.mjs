@@ -1,0 +1,286 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
+
+const read = path => readFile(new URL(path,import.meta.url),'utf8');
+const id = () => crypto.randomUUID();
+const [pa,second,user,external,other] = Array.from({length:5},id);
+const email = u => u+'@example.invalid';
+
+test('PA-02 + PA-03 isolated PostgreSQL candidate',async t=>{
+ const db = new PGlite({extensions:{pgcrypto}});
+ t.after(()=>db.close());
+ const sql=async (q,...params)=>(await db.query(q,params)).rows[0]?.result;
+ const call=(fn,...args)=>sql('select public.'+fn+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as result',...args);
+ const fail=(code,fn,...args)=>assert.rejects(call(fn,...args),{code});
+ const root=()=>db.exec('reset role');
+ async function login(u,aal='aal1',session=u){
+   await root();
+   await sql("select set_config('request.jwt.claims',$1,false)", JSON.stringify({sub:u,aal,session_id:session}));
+   await db.exec('set role '+(u?'authenticated':'anon'));
+ }
+ async function identity(u,profile=true){
+   await root();
+   await sql('insert into auth.users(id,email) values ($1,$2)',u,email(u));
+   await sql('insert into auth.sessions(id,user_id) values ($1,$1)',u);
+   if(profile) await sql("insert into profiles(id,display_name) values ($1,'QA')",u);
+ }
+ const migrate=async name=>db.exec(await read('../../supabase/migrations/'+name+'.sql'));
+ const hook=async mail=>{
+   await db.exec('reset role;set role supabase_auth_admin');
+   return call('sdl_auth_before_user_created',{user:{email:mail,app_metadata:{provider:'email'}}});
+ };
+ await db.exec(await read('baseline.sql'));
+ await migrate('20261218111645_sdl004_create_team');
+ await migrate('20261218112249_sdl004_staff_invitations');
+ await db.exec('revoke execute on function sdl_auth_before_user_created(jsonb) from public;grant execute on function sdl_auth_before_user_created(jsonb) to supabase_auth_admin');
+ await migrate('20261219090000_sdl004_pa02_onboarding');
+ await migrate('20261219090100_sdl004_pa03_platform_reads');
+ await migrate('20261219090200_sdl004_pa02_registration_gate');
+ const postflight=await db.query(await read("../../backend/release/platform-admin/postflight.sql"));
+ assert.deepEqual(postflight.rows,[{rpc_grants:true,private_objects:true,helpers_private:true,hook_scope:true}]);
+ for(const u of [pa,second,user,other]) await identity(u);
+ await sql('insert into sdl_rbac_v5.platform_admin_grants(user_id) values ($1),($2)',pa,second);
+ const create='sdl_pa_create_club', set='sdl_pa_set_admin', issue='sdl_pa_invite_issue',rotate='sdl_pa_invite_rotate',revoke='sdl_pa_invite_revoke';
+ const preview='sdl_pa_invite_preview',accept='sdl_pa_invite_accept',notice='sdl_auth_pa_registration_accept';
+ const receipt=async token=>(await call(notice,token,'fixture','test-digest',true)).acceptance_token;
+ const club=async name=>(await call(create,name,id(),'QA')).club.id;
+ const invite=(org,u)=>call(issue,org,email(u),id(),'QA');
+ let a,b,c;
+ await t.test('platform grant, AAL, CSV, session and empty data',async()=>{
+   await login(null);
+   await fail('42501','sdl_pa_overview');
+   await login(user,'aal2');
+   await fail('42501','sdl_pa_accounts');
+   await fail('42501',create,'Example',id(),'QA');
+   await login(pa,'aal2',id());
+   await fail('42501','sdl_pa_clubs');
+   await login(pa);
+   assert.equal((await call('sdl_pa_overview')).active_clubs,0);
+   assert.deepEqual((await call('sdl_pa_clubs')).items,[]);
+   await fail('42501',create,'Example',id(),'QA');
+   await fail('42501',issue,id(),email(user),id(),'QA');
+   await fail('42501',set,id(),user,true,'QA');
+   await fail('42501','sdl_pa_accounts',null,email(user),id());
+   await sql("select set_config('request.headers',$1,false)",JSON.stringify({accept:'text/csv'}));
+   await fail('42501','sdl_pa_overview');
+   await sql("select set_config('request.headers','{}',false)");
+ });
+ await t.test('create, replay, changed payload, normalized duplicate, role-free bootstrap',async()=>{
+   await login(pa,'aal2');
+   const req=id();
+   await fail('22023',create,' ',req,'QA');
+   await fail('22023',create,'Club',req,' ');
+   const first=await call(create,'  Alpha Club  ',req,'QA');
+   a=first.club.id;
+   assert.ok(first.created);
+   const replay=await call(create,'Alpha Club',req,'QA');
+   assert.deepEqual(replay.club,first.club);assert.equal(replay.created,false);
+   await fail('PT409',create,'Changed',req,'QA');
+   await fail('PT409',create,'aLPHa   CLUB',id(),'QA');
+   b=await club('野球'); c=await club('Example');
+   assert.equal((await call('sdl_pa_overview')).clubs_without_admin,3);
+   assert.equal((await call('sdl_pa_club',a)).items.length,0);
+ });
+ await t.test('exact target, delegation, revoked history, self and dormant conflict',async()=>{
+   await login(pa,'aal2');
+   const row=(await call('sdl_pa_accounts',null,email(user).toUpperCase(),a)).items[0];
+   assert.equal(row.id,user);assert.equal(row.admin_action,'grant');assert.ok(!('email' in row));
+   await fail('22023',set,a,pa,true,'QA');
+   await fail('42501',issue,a,email(pa),id(),'QA');
+   await call(set,a,user,true,'QA');
+   assert.equal((await call('sdl_pa_club',a)).club.administrators,1);
+   await fail('PT409',issue,a,email(other),id(),'QA');
+   await login(user,'aal2');
+   await fail('42501',issue,b,email(other),id(),'QA');
+   await fail('42501',set,b,other,true,'QA');
+   await fail('42501','sdl_pa_roles',user);
+   const team=(await call('sdl_v5_create_team',a,'First team',id(),'QA')).team.id;
+   await root();
+   await sql("insert into team_memberships values ($1,$2,'coach','active')",team,other);
+   await login(pa,'aal2');
+   await fail('PT409',set,a,other,true,'QA');
+   await call(set,a,user,false,'QA');
+   await fail('PT409',set,a,user,true,'QA');
+   const r=(await call('sdl_pa_roles',user)).items[0];
+   assert.equal(r.status,'revoked');assert.equal(r.active,false);
+ });
+ await t.test('rotation, issuer-only, AAL2, OTP hook, verified external account and immediate team creation',async()=>{
+   await login(pa,'aal2');
+   const x=await invite(b,external);
+   await fail('PT409',issue,b,email(other),id(),'QA');
+   await login(pa);
+   assert.equal((await call('sdl_pa_invites',b)).items[0].email,null);
+   assert.equal((await call('sdl_pa_club',b)).club.onboarding,'pending');
+   await fail('42501',rotate,x.id,1,'QA');
+   await fail('42501',revoke,x.id,1,'QA');
+   await login(second,'aal2');
+   await fail('42501',rotate,x.id,1,'QA');
+   assert.ok((await hook(email(external))).error);
+   await login(null);
+   await fail('42501',notice,x.token,'fixture','test-digest',false);
+   await fail('PT409',notice,x.token,'stale','bad',true);
+   const old=await receipt(x.token);
+   assert.deepEqual(await hook(email(external)),{});
+   await login(pa,'aal2');
+   const y=await call(rotate,x.id,1,'QA');
+   assert.equal(y.revision,2);assert.equal(y.expires_at,x.expires_at);
+   await fail('PT409',revoke,x.id,1,'QA');
+   await fail('PT429',rotate,x.id,2,'QA');
+   assert.ok((await hook(email(external))).error);
+   await login(null);
+   await fail('42501',notice,x.token,'fixture','test-digest',true);
+   const fresh=await receipt(y.token);
+   assert.deepEqual(await hook(email(external)),{});
+   await identity(external,false);
+   assert.ok((await hook(email(external))).error);
+   await login(other);await fail('42501',preview,y.token);
+   await root(); await sql('update auth.users set email_confirmed_at=null where id=$1',external);
+   await login(external);await fail('42501',preview,y.token);
+   await root();await sql('update auth.users set email_confirmed_at=now() where id=$1',external);
+   await login(external);
+   assert.equal((await call(preview,y.token)).role,'club_admin');
+   await fail('PT409',accept,y.token,2,old,'New');
+   await fail('PT409',accept,y.token,1,fresh,'New');
+   await fail('22023',accept,y.token,2,fresh,' ');
+   await root();assert.equal(await sql('select count(*)::int result from profiles where id=$1',external),0);
+   await login(external);
+   assert.equal((await call(accept,y.token,2,fresh,'New')).status,'accepted');
+   await fail('PT409',accept,y.token,2,fresh,'New');
+   assert.deepEqual((await call('sdl_v5_account_context')).roles,['club_admin']);
+   assert.equal((await call('sdl_v5_create_team',b,'New team',id(),'QA')).team.organization_id,b);
+   await login(pa,'aal2');
+   assert.equal((await call('sdl_pa_invites',b)).items[0].status,'accepted');
+   await fail('PT409',revoke,y.id,2,'QA');
+ });
+ await t.test('revocation, expiry, inactive issuer, receipt expiry and transactional conflict',async()=>{
+   await login(pa,'aal2');
+   const x=await invite(c,user);
+   await login(second,'aal2');
+   await call(revoke,x.id,1,'QA');
+   await login(user);await fail('PT410',preview,x.token);
+   await login(pa,'aal2');
+   const y=await invite(c,user);
+   await root();await sql("update sdl_rbac_v5.pa_invites set expires_at=now()-interval '1 second' where id=$1",y.id);
+   await login(user);await fail('PT410',preview,y.token);
+   await login(second,'aal2');const z=await invite(c,user);
+   await root();await sql('update sdl_rbac_v5.platform_admin_grants set revoked_at=now() where user_id=$1',second);
+   await login(user);await fail('PT410',preview,z.token);
+   await login(pa,'aal2');
+   const existing=await invite(c,user);
+   const statuses=(await call('sdl_pa_invites',c)).items.map(r=>r.status).sort();
+   assert.deepEqual(statuses,['expired','invalidated','pending','revoked']);
+   await login(null);const expired=await receipt(existing.token);
+   await root();await sql("update sdl_rbac_v5.pa_receipts set expires_at=now() where invitation_id=$1",existing.id);
+   await login(user);await fail('PT409',accept,existing.token,1,expired,null);
+   const current=await receipt(existing.token);
+   await root();
+   await sql("insert into athlete_guardians(user_id,status) values ($1,'verified')",user);
+   await sql("insert into organization_memberships values ($1,$2,'staff','active')",c,user);
+   // Inject a late storage failure after the receipt, membership and first audit insert.
+   await db.exec("alter table sdl_rbac_v5.events add constraint late_failure check (action<>'pa_invite_accepted') not valid");
+   await login(user);await fail('23514',accept,existing.token,1,current,null);
+   await root();
+   assert.equal(await sql("select count(*)::int result from organization_memberships where organization_id=$1 and role='admin'",c),0);
+   assert.equal(await sql("select count(*)::int result from sdl_rbac_v5.account_legal_receipts where user_id=$1",user),0);
+   await db.exec("alter table sdl_rbac_v5.events drop constraint late_failure");
+   await login(user);
+   await call(accept,existing.token,1,current,'Do not rename');
+   const context=await call('sdl_v5_account_context');
+   assert.deepEqual(context.roles,['club_admin','guardian']);
+   assert.equal(context.direct_memberships.organizations.length,2);
+   await root();
+   assert.equal(await sql("select display_name result from profiles where id=$1",user),'QA');
+   assert.equal(await sql("select count(*)::int result from auth.users where email=$1",email(user)),1);
+ });
+ await t.test('activity, keyset pages, counts, privacy and permission boundaries',async()=>{
+   await root();
+   await sql("insert into players(organization_id) values ($1)",b);
+   await login(pa);
+   const totals=await call('sdl_pa_overview');
+   assert.deepEqual([totals.accounts,totals.players,totals.active_clubs,totals.active_teams,totals.clubs_without_admin],[5,1,3,2,1]);
+   assert.equal((await call('sdl_pa_club',b)).club.players,1);
+   assert.equal((await call('sdl_pa_clubs','aLPha')).items[0].id,a);
+   await fail('22023','sdl_pa_clubs',null,null,51);
+   for(const [fn,args,count] of [['clubs',[null],3],['accounts',[null,null,null],5],['roles',[user],4],['invites',[c],4]]){
+     const ids=new Set();let cursor=null;
+     do{
+       const page=await call('sdl_pa_'+fn,...args,cursor,1);
+       assert.equal(page.items.length,1);assert.ok(!ids.has(page.items[0].id));
+       ids.add(page.items[0].id);cursor=page.next_cursor;
+     }while(cursor);
+     assert.equal(ids.size,count);
+   }
+   const first=await call('sdl_pa_activity',null,2);
+   const next=await call('sdl_pa_activity',first.next_cursor,2);
+   assert.ok(BigInt(next.items[0].id)<BigInt(first.next_cursor));
+   assert.deepEqual(Object.keys(first.items[0]).sort(),['action','actor','id','occurred_at','organization_id','target_id']);
+   await assert.rejects(db.query('select * from sdl_rbac_v5.pa_accounts'),{code:'42501'});
+   await root();
+   assert.equal(await sql("select count(*)::int result from sdl_rbac_v5.events where action='club_created'"),3);
+   assert.equal(await sql("select count(*)::int result from sdl_rbac_v5.events where action='audit_access'"),2);
+   assert.equal(await sql("select count(*)::int result from sdl_rbac_v5.events where action='pa_invite_accepted'"),2);
+ });
+ await t.test('privilege matrix, review state, rate limits, direct appointment supersession',async()=>{
+   await root();
+   assert.equal(await sql(`select count(*)::int result from pg_proc where pronamespace='public'::regnamespace
+      and proname like 'sdl_pa_%' and (has_function_privilege('anon',oid,'EXECUTE')
+        or not has_function_privilege('authenticated',oid,'EXECUTE') or not prosecdef)`),0);
+   assert.equal(await sql(`select count(*)::int result from pg_class where relnamespace='sdl_rbac_v5'::regnamespace
+     and relname like 'pa_%' and relkind in ('r','v') and ((relkind='r' and not relrowsecurity)
+      or has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE')
+      or has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE'))`),0);
+   await login(pa,'aal2');
+   const temp=await club('Temp');
+   const pending=await invite(temp,user);
+   await call(set,temp,other,true,'QA');
+   await root();await sql("update profiles set status='suspended' where id=$1",other);
+   await login(pa,'aal2');
+   assert.equal((await call('sdl_pa_club',temp)).club.onboarding,'review');
+   await call(set,temp,other,false,'QA');
+   await login(user);await fail('PT410',preview,pending.token);
+   await root();await sql("update profiles set status='active' where id=$1",other);
+   await login(pa,'aal2');
+   const trial=await invite(temp,other);
+   await login(null);
+   for(let j=0;j<10;j++) await receipt(trial.token);
+   await fail('PT429',notice,trial.token,'fixture','test-digest',true);
+   await login(pa,'aal2');
+   await call(revoke,trial.id,1,'QA');
+   await root();const used=await sql('select count(*)::int result from sdl_rbac_v5.pa_invites where issued_by=$1',pa);
+   await login(pa,'aal2');
+   for(let j=used;j<20;j++){
+     const item=await invite(temp,user);
+     await call(revoke,item.id,1,'QA');
+   }
+   await fail('PT429',issue,temp,email(user),id(),'QA');
+   await root();await sql("update sdl_rbac_v5.pa_invites set created_at=now()-interval '2 hours' where organization_id=$1",temp);
+ });
+ await t.test('existing guardian and staff gates stay isolated, rollback preserves durable results',async()=>{
+   await root();
+   await db.exec(`insert into sdl_rbac_v5.onboarding_groups(target_email,revision) values ('family@example.invalid',1);
+    insert into sdl_rbac_v5.registration_acceptances select id,1,'fixture','test-digest',null,now()+interval '1 hour' from sdl_rbac_v5.onboarding_groups;`);
+   assert.deepEqual(await hook('family@example.invalid'),{});
+   assert.ok((await hook('unknown@example.invalid')).error);
+   await login(external);
+   const team=(await call('sdl_v5_account_context')).teams[0].id;
+   await fail('22023','sdl_v5_staff_invite_issue',b,'staff@example.invalid',JSON.stringify([{team_id:team,role:'club_admin'}]),id(),'QA');
+   const staff=await call('sdl_v5_staff_invite_issue',b,'staff@example.invalid',JSON.stringify([{team_id:team,role:'coach'}]),id(),'QA');
+   await login(null);
+   await call('sdl_auth_staff_registration_accept',staff.token,'fixture','test-digest',true);
+   assert.deepEqual(await hook('staff@example.invalid'),{});
+   await login(pa,'aal2');
+   const pending=await invite(a,other);await login(null);await receipt(pending.token);
+   await root();
+   await db.exec(await read('../../backend/release/platform-admin/rollback.sql'));
+   assert.equal(await sql("select md5(prosrc) result from pg_proc where proname='sdl_auth_before_user_created'"),'df7b125da98fa56cc8714775618244f6');
+   assert.equal(await sql("select count(*)::int result from pg_proc where proname like 'sdl_pa_%'"),0);
+   assert.equal(await sql("select count(*)::int result from sdl_rbac_v5.pa_invites where revoked_at is null and redeemed_at is null"),0);
+   assert.deepEqual(await hook('family@example.invalid'),{});
+   assert.deepEqual(await hook('staff@example.invalid'),{});
+   await login(external);
+   assert.deepEqual((await call('sdl_v5_account_context')).roles,['club_admin']);
+ });
+});

@@ -4,8 +4,16 @@
   const endpoint = 'https://wvurolqbjhuckkkjiiiv.supabase.co';
   const apiKey = 'sb_publishable_R1r3lQZp11V3oA-pbRDiKg_GohLWsen';
   const el = id => document.getElementById(id);
-  let token = /^#staff-invite=([a-f0-9]{64})$/.exec(location.hash)?.[1];
+  const admin = location.hash.startsWith('#club-admin-invite=');
+  const label = admin ? 'Club Admin' : 'Staff';
+  const prefix = admin ? 'sdl_pa_invite_' : 'sdl_v5_staff_invite_';
+  let token = /^#(?:staff|club-admin)-invite=([a-f0-9]{64})$/.exec(location.hash)?.[1];
   history.replaceState(null, '', location.pathname);
+  if (admin) {
+    document.title = 'Club Admin invitation · Sideline Diary';
+    el('title').textContent = 'Club Admin invitation';
+    el('accept').querySelector('button').textContent = 'Accept Club Admin invitation';
+  }
   let jwt, receipt, email, preview, notice, busy = false, closed = false;
   const forms = ['register', 'verify', 'accept'];
   const message = text => { el('status').textContent = text; };
@@ -32,7 +40,7 @@
     token = jwt = receipt = email = preview = notice = undefined;
     for (const name of forms) el(name).reset();
     el('roles').replaceChildren();
-    el('title').textContent = 'Staff invitation';
+    el('title').textContent = label + ' invitation';
     show(null, text);
   }
   window.addEventListener('pagehide', () => { if (!closed) finish('Reopen your private invitation to continue.'); });
@@ -59,7 +67,7 @@
   }
   handle('register', async () => {
     email = el('email').value.trim().toLowerCase();
-    const r = await rpc('sdl_auth_staff_registration_accept', {p_token:token,p_version:notice.version,p_digest:notice.digest,p_accept:el('consent').checked});
+    const r = await rpc(admin ? 'sdl_auth_pa_registration_accept' : 'sdl_auth_staff_registration_accept', {p_token:token,p_version:notice.version,p_digest:notice.digest,p_accept:el('consent').checked});
     if (closed || !/^[a-f0-9]{64}$/.test(r?.acceptance_token)) throw Error();
     receipt = r.acceptance_token;
     await post('/auth/v1/otp', {email,create_user:true});
@@ -70,11 +78,15 @@
     el('code').value = '';
     if (closed || !r.access_token) throw Error();
     jwt = r.access_token;
-    const p = await rpc('sdl_v5_staff_invite_preview', {p_token:token});
-    if (closed || !p.assignments?.length || !Number.isInteger(p.revision)) throw Error();
+    const p = await rpc(prefix + 'preview', {p_token:token});
+    if (closed || !Number.isInteger(p.revision) || (admin ? p.role !== 'club_admin' : !p.assignments?.length)) throw Error();
     preview = p;
     el('title').textContent = p.name;
-    for (const a of p.assignments) {
+    if (admin) {
+      const li = document.createElement('li');
+      li.textContent = 'Club Admin · Manage teams and staff across this club';
+      el('roles').append(li);
+    } else for (const a of p.assignments) {
       if (!['manager','coach'].includes(a.role)) throw Error();
       const li = document.createElement('li');
       li.textContent = a.name + ' · ' + (a.role === 'coach' ? 'Coach' : 'Team Manager');
@@ -86,9 +98,9 @@
   handle('accept', async () => {
     const name = el('name').value.trim();
     if (!name) return message('Enter your name to continue.');
-    const r = await rpc('sdl_v5_staff_invite_accept', {p_token:token,p_revision:preview.revision,p_acceptance:receipt,p_name:name});
+    const r = await rpc(prefix + 'accept', {p_token:token,p_revision:preview.revision,p_acceptance:receipt,p_name:name});
     if (closed || r?.status !== 'accepted' || r.id !== preview.id) throw Error();
-    finish('Staff access confirmed. Sign in to Sideline Diary or refresh your account to see your teams.');
+    finish(label + ' access confirmed. Sign in to Sideline Diary or refresh your account to see your teams.');
   });
   if (!token) return finish('Open the complete private link from your club to continue.');
   try {
