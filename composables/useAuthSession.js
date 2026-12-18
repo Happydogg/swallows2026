@@ -1,7 +1,7 @@
 // SDL-004-005: staging authentication/read-only workspace.
 // Server RLS, not this client state, determines data access.
 import { SUBMISSION_FEATURES_ENABLED, supabaseClient } from '../js/config.js';
-import {AUTH02_GOOGLE_ACCEPTED,AUTH02_EMAIL_ACCEPTED,AUTH02_REDIRECT} from '../js/onboardingConsent02.js';
+import {AUTH02_GOOGLE_ACCEPTED,AUTH02_EMAIL_ACCEPTED,AUTH02_REDIRECT,isEmailOtp} from '../js/onboardingConsent02.js';
 import { fetchAccountContext } from '../js/accountContextService.js';
 const { ref, computed } = Vue;
 
@@ -124,8 +124,8 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
     authError.value = '';
     authNotice.value = '';
     const code = loginOtpCode.value.trim();
-    if (!/^[0-9]{6}$/.test(code)) {
-      authError.value = 'Enter the 6-digit verification code.';
+    if (!isEmailOtp(code)) {
+      authError.value = 'Enter the full 6- or 8-digit verification code.';
       return;
     }
     if(!otpSent.value||!otpEmail||loginEmail.value.trim().toLowerCase()!==otpEmail){authError.value='Request a code for this email first.';return;}

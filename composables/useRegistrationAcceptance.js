@@ -1,4 +1,4 @@
-import {CONSENT02_RELEASE_ACCEPTED,AUTH02_LEGAL_READ_ACCEPTED,AUTH02_GOOGLE_ACCEPTED,AUTH02_EMAIL_ACCEPTED,AUTH02_REDIRECT,isSecret,readReceipt,readNotice} from '../js/onboardingConsent02.js';
+import {CONSENT02_RELEASE_ACCEPTED,AUTH02_LEGAL_READ_ACCEPTED,AUTH02_GOOGLE_ACCEPTED,AUTH02_EMAIL_ACCEPTED,AUTH02_REDIRECT,isSecret,readReceipt,readNotice,isEmailOtp} from '../js/onboardingConsent02.js';
 // One per-tab receipt, never a URL parameter. No persistent storage outside the
 // OAuth redirect handoff. Caller clears on signout, cancellation or account switch.
 export function useRegistrationAcceptance({service,client,storage,origin,releaseAccepted=CONSENT02_RELEASE_ACCEPTED,legalReadAccepted=AUTH02_LEGAL_READ_ACCEPTED,googleAccepted=AUTH02_GOOGLE_ACCEPTED,emailAccepted=AUTH02_EMAIL_ACCEPTED,now=()=>Date.now()}){
@@ -26,6 +26,6 @@ export function useRegistrationAcceptance({service,client,storage,origin,release
  }
  async function emailCode(email){if(!releaseAccepted||!emailAccepted||!currentReceipt()||busy.value)return false;const value=String(email||'').trim().toLowerCase();if(value.length>254||!/^\S+@\S+\.\S+$/.test(value))return false;
   return run(async()=>{const response=await client.auth.signInWithOtp({email:value,options:{shouldCreateUser:true}});if(response.error)throw Error('Email unavailable');return true;},()=>{otpEmail=value;otpSent.value=true;});}
- async function verifyCode(code){if(!releaseAccepted||!emailAccepted||!currentReceipt()||!otpSent.value||!/^\d{6}$/.test(code||''))return false;const email=otpEmail;return run(async()=>{const response=await client.auth.verifyOtp({email,token:code,type:'email'});if(response.error)throw Error('Verification failed');return true;},()=>{otpSent.value=false;otpEmail='';});}
+ async function verifyCode(code){if(!releaseAccepted||!emailAccepted||!currentReceipt()||!otpSent.value||!isEmailOtp(code))return false;const email=otpEmail;return run(async()=>{const response=await client.auth.verifyOtp({email,token:code,type:'email'});if(response.error)throw Error('Verification failed');return true;},()=>{otpSent.value=false;otpEmail='';});}
  return {legal,busy,error,accepted,hasInvite,otpSent,available:releaseAccepted||legalReadAccepted,registrationAvailable:releaseAccepted,googleAvailable:releaseAccepted&&googleAccepted,emailAvailable:releaseAccepted&&emailAccepted,begin,reset,restore,context,load,accept,google,emailCode,verifyCode,renew:()=>{revision++;abort?.abort();abort=null;busy.value=false;clearReceipt();legal.value=null;}};
 }

@@ -1,5 +1,5 @@
 // AUTH-02 candidate: exact PR #31 contracts. No automatic v1 fallback.
-import {CONSENT02_RELEASE_ACCEPTED,AUTH02_LEGAL_READ_ACCEPTED,isFrozenNotice,readNotice,readReceipt} from './onboardingConsent02.js';
+import {CONSENT02_RELEASE_ACCEPTED,AUTH02_LEGAL_READ_ACCEPTED,isFrozenNotice,readNotice,readReceipt,isEmailOtp} from './onboardingConsent02.js';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const tokenPattern = /^[0-9a-f]{64}$/;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -72,7 +72,7 @@ export function createPilotAuthMethods({client,redirectTo,approvedRedirects}) {
   google:()=>check(client.auth.signInWithOAuth({provider:'google',options:{redirectTo,queryParams:{prompt:'select_account'}}})),
   password:(email,password)=>check(client.auth.signInWithPassword({email:normalizeEmail(email),password})),
   emailCode:(email,invited=false)=>check(client.auth.signInWithOtp({email:normalizeEmail(email),options:{shouldCreateUser:invited===true}})),
-  verifyCode:(email,code)=>{if(!/^\d{6}$/.test(String(code)))throw new Error('Enter the six-digit email code.');return check(client.auth.verifyOtp({email:normalizeEmail(email),token:String(code),type:'email'}));},
+  verifyCode:(email,code)=>{if(!isEmailOtp(String(code)))throw new Error('Enter the full 6- or 8-digit email code.');return check(client.auth.verifyOtp({email:normalizeEmail(email),token:String(code),type:'email'}));},
   recover:email=>check(client.auth.resetPasswordForEmail(normalizeEmail(email),{redirectTo})),
   setPassword:async(expectedId,password)=>{
    id(expectedId);await verified(expectedId);

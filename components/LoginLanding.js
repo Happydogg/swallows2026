@@ -1,4 +1,5 @@
 // AUTH-01: use the existing auth controller; unsupported providers stay inert.
+import {EMAIL_OTP_MAX_LENGTH,EMAIL_OTP_PATTERN} from '../js/onboardingConsent02.js';
 import {RegistrationLegalPanel} from './RegistrationLegalPanel.js';
 import { SUBMISSION_FEATURES_ENABLED } from '../js/config.js';
 const words={
@@ -14,7 +15,7 @@ export const LoginLanding={
   const revealPassword=Vue.ref(false),showReset=Vue.ref(false);
   const label=key=>(words[props.currentLang]||words.en)[key]||words.en[key]||key;
   const selectMethod=method=>{revealPassword.value=false;showReset.value=false;props.controller.setAuthMethod(method)};
-  return {...props.controller,revealPassword,showReset,label,selectMethod,registrationEnabled: SUBMISSION_FEATURES_ENABLED};
+  return {...props.controller,otpMaxLength:EMAIL_OTP_MAX_LENGTH,otpPattern:EMAIL_OTP_PATTERN,revealPassword,showReset,label,selectMethod,registrationEnabled: SUBMISSION_FEATURES_ENABLED};
  },
  template:`
  <section aria-label="Sideline Diary invitation-only sign in" class="sd-login sd-auth-entry relative overflow-hidden rounded-3xl border border-slate-700 bg-slate-950 text-white no-print">
@@ -56,7 +57,7 @@ export const LoginLanding={
       <p class="text-xs text-slate-400">The link is verified only after sign-in. New account activation requires the approved privacy notice.</p>
      </form>
      <p v-else-if="authMethod==='phone'" class="mt-3 text-sm text-amber-300">SMS/WhatsApp OTP is not yet configured. Use password sign-in.</p>
-     <form v-else-if="authMethod==='otp'" @submit.prevent="otpSent?verifyOtpCode():requestEmailOtp()" class="mt-4 space-y-3"><label class="block text-sm">{{label('emailLabel')}}<input v-model="loginEmail" type="email" required autocomplete="email" :disabled="authBusy" class="mt-1 w-full rounded-xl bg-slate-800 p-3"/></label><label v-if="otpSent" class="block text-sm">{{label('code')}}<input v-model="loginOtpCode" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" class="mt-1 w-full rounded-xl bg-slate-800 p-3"/></label><button type="submit" :disabled="authBusy" class="sdl-primary w-full p-3">{{otpSent?label('signin'):'Send email code'}}</button><button v-if="otpSent" type="button" @click="requestEmailOtp" :disabled="authBusy" class="sdl-secondary w-full p-3">{{label('resend')}}</button></form>
+     <form v-else-if="authMethod==='otp'" @submit.prevent="otpSent?verifyOtpCode():requestEmailOtp()" class="mt-4 space-y-3"><label class="block text-sm">{{label('emailLabel')}}<input v-model="loginEmail" type="email" required autocomplete="email" :disabled="authBusy" class="mt-1 w-full rounded-xl bg-slate-800 p-3"/></label><label v-if="otpSent" class="block text-sm">{{label('code')}}<input v-model="loginOtpCode" required inputmode="numeric" autocomplete="one-time-code" :maxlength="otpMaxLength" :pattern="otpPattern" class="mt-1 w-full rounded-xl bg-slate-800 p-3"/></label><button type="submit" :disabled="authBusy" class="sdl-primary w-full p-3">{{otpSent?label('signin'):'Send email code'}}</button><button v-if="otpSent" type="button" @click="requestEmailOtp" :disabled="authBusy" class="sdl-secondary w-full p-3">{{label('resend')}}</button></form>
      <div class="mt-2 flex flex-wrap items-center justify-between gap-2"><button type="button" @click="selectMethod('invite')" :aria-pressed="authMethod==='invite'" class="min-h-11 text-sm font-semibold text-cyan-300">{{ label('invitation') }}</button></div>
      <p class="mt-2 text-xs leading-relaxed text-slate-400">{{ label('browser') }}</p>
      <p v-if="authNotice" role="status" class="mt-3 rounded-lg border border-amber-700 p-3 text-sm text-amber-300">{{ authNotice }}</p>
