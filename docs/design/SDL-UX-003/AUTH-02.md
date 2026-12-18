@@ -13,3 +13,6 @@ Private team viewing only. No teammate download UI or shared-download client req
 
 ## Frozen R2 staging integration
 Migration 20261217153908 verified installed, notice version/digest pinned in client for read-only staging preview. Exact approved combined view/download bilingual wording restored. Registration mutations, provider activation, real-family onboarding and new media grants remain held pending signed synthetic acceptance. Existing consent withdrawal/private playback retained; no legacy consent inference. No backend edits. The temporary CONSENT-03 media runtime hold remains in this candidate pending actual Worker acceptance; not a viewing-only policy decision. Do not promote a candidate that regresses existing approved media workflows without owner acceptance.
+
+## 18 December UX Live synthetic acceptance
+Owner-authorized UX Live origin only. Email OTP, Google PKCE, recovery and v2 registration enabled for staging-backed synthetic acceptance. Final combined consent restores existing server-authorized viewing/download routes and withdrawal; no Worker or database permission change. Existing password sign-in and legacy redemption prohibition retained. Do not invite real families before pilot acceptance.

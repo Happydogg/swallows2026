@@ -1,6 +1,7 @@
 // SDL-004-005: staging authentication/read-only workspace.
 // Server RLS, not this client state, determines data access.
 import { SUBMISSION_FEATURES_ENABLED, supabaseClient } from '../js/config.js';
+import {AUTH02_GOOGLE_ACCEPTED,AUTH02_EMAIL_ACCEPTED,AUTH02_REDIRECT} from '../js/onboardingConsent02.js';
 import { fetchAccountContext } from '../js/accountContextService.js';
 const { ref, computed } = Vue;
 
@@ -17,6 +18,9 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
   const loginPhone = ref('');
   const loginOtpCode = ref('');
   const otpSent = ref(false);
+  const recoveryMode = ref(false);
+  let otpEmail = '';
+  const providerEnabled = AUTH02_GOOGLE_ACCEPTED && AUTH02_EMAIL_ACCEPTED;
   const inviteCode = ref('');
   const inviteEmail = ref('');
   const orgMemberships = ref([]);
@@ -62,6 +66,7 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
     loginPhone.value = '';
     loginOtpCode.value = '';
     otpSent.value = false;
+    otpEmail = '';
     inviteCode.value = '';
     inviteEmail.value = '';
     authError.value = '';
@@ -89,6 +94,31 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
     authNotice.value = 'Phone OTP sign-in awaits SMS/WhatsApp provider configuration and backend verification. Please use email and password during staging.';
   }
 
+  async function authAction(work,success) {
+    if(disposed || authBusy.value || !providerEnabled)return;
+    const action=++actionVersion;
+    authBusy.value=true;authError.value='';authNotice.value='';
+    try{const r=await work();if(r.error)throw r.error;if(action===actionVersion&&!disposed)success?.();}
+    catch{if(action===actionVersion&&!disposed)authError.value='Authentication could not be completed. Check your details and try again.';}
+    finally{if(action===actionVersion&&!disposed)authBusy.value=false;}
+  }
+  function requestEmailOtp(){
+    const email=loginEmail.value.trim().toLowerCase();
+    if(!/^\S+@\S+\.\S+$/.test(email)){authError.value='Enter a valid email address.';return;}
+    return authAction(()=>supabaseClient.auth.signInWithOtp({email,options:{shouldCreateUser:false}}),()=>{otpEmail=email;otpSent.value=true;loginOtpCode.value='';authNotice.value='Check your email for the verification code.';});
+  }
+  function googleSignIn(){return authAction(()=>supabaseClient.auth.signInWithOAuth({provider:'google',options:{redirectTo:AUTH02_REDIRECT,queryParams:{prompt:'select_account'}}}));}
+  function recoverPassword(){
+    const email=loginEmail.value.trim();
+    if(!/^\S+@\S+\.\S+$/.test(email)){authError.value='Enter your email address first.';return;}
+    return authAction(()=>supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:AUTH02_REDIRECT}),()=>{authNotice.value='If an account exists, check your email for the password recovery link.';});
+  }
+  async function setNewPassword(){
+    const password=loginPassword.value;
+    if(password.length<12){authError.value='Use at least 12 characters.';return;}
+    if(!authUser.value||!authReady.value)return;
+    return authAction(()=>supabaseClient.auth.updateUser({password}),()=>{loginPassword.value='';recoveryMode.value=false;authNotice.value='Password updated.';});
+  }
   function verifyOtpCode() {
     if (disposed || authBusy.value) return;
     authError.value = '';
@@ -98,7 +128,8 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
       authError.value = 'Enter the 6-digit verification code.';
       return;
     }
-    authNotice.value = 'One-time code verification awaits backend OTP provider integration. Please sign in with email and password.';
+    if(!otpSent.value||!otpEmail||loginEmail.value.trim().toLowerCase()!==otpEmail){authError.value='Request a code for this email first.';return;}
+    return authAction(()=>supabaseClient.auth.verifyOtp({email:otpEmail,token:code,type:'email'}));
   }
 
   function redeemInvitation() {
@@ -167,6 +198,8 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
   function handleAuthChange(event, session) {
     if (disposed) return;
     const incomingId = session?.user?.id || null;
+    if(event==='PASSWORD_RECOVERY'&&incomingId)recoveryMode.value=true;
+    if(event==='SIGNED_OUT')recoveryMode.value=false;
     if (event === 'SIGNED_OUT' || !incomingId) {
       // A true sign-out is synchronous so stale private screens disappear now.
       if(event==='SIGNED_OUT')onSignedOut();
@@ -274,7 +307,7 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
     authMethod, setAuthMethod,
     loginEmail, loginPassword, loginPhone, loginOtpCode, otpSent,
     inviteCode, inviteEmail,
-    requestPhoneOtp, verifyOtpCode, redeemInvitation,
+    requestPhoneOtp, requestEmailOtp, verifyOtpCode, redeemInvitation, googleSignIn, recoverPassword, setNewPassword, recoveryMode, providerEnabled,
     orgMemberships, teamMemberships, guardianLinks, accountContext,
     isTeamCoach, isOrgAdmin, isTeamManager, isVerifiedGuardian, isParentOnly,
     initializeAuth, signIn, signOut, registerEmail,reloadMemberships,

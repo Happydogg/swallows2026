@@ -1,13 +1,13 @@
 // AUTH-02 supersedes the earlier proposed client-side consent writer.
-// Hold all new registration and provider calls until coordinated release approval.
-export const CONSENT02_RELEASE_ACCEPTED=false;
+// Owner-authorized staging-backed UX Live synthetic acceptance only.
+export const CONSENT02_RELEASE_ACCEPTED=globalThis.location?.origin==='https://sdl-ux-live.pages.dev';
 // Read-only staging integration accepted; mutations and real-family activation remain held.
 export const AUTH02_LEGAL_READ_ACCEPTED=true;
 export const AUTH02_NOTICE_VERSION='sdl-legal-v1.1-staging-20261217-r2';
 export const AUTH02_NOTICE_DIGEST='80a6360b62d80a2ef28a298fd674440700488f29f4c45ef6934858446ea44957';
 export function isFrozenNotice(n){return n?.version===AUTH02_NOTICE_VERSION&&n?.digest===AUTH02_NOTICE_DIGEST;}
-export const AUTH02_GOOGLE_ACCEPTED=false;
-export const AUTH02_EMAIL_ACCEPTED=false;
+export const AUTH02_GOOGLE_ACCEPTED=CONSENT02_RELEASE_ACCEPTED;
+export const AUTH02_EMAIL_ACCEPTED=CONSENT02_RELEASE_ACCEPTED;
 export const AUTH02_REDIRECT='https://sdl-ux-live.pages.dev/';
 const hex=/^[a-f0-9]{64}$/;
 export const isSecret=value=>typeof value==='string'&&hex.test(value);

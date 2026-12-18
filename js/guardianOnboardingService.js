@@ -1,4 +1,3 @@
-import {requireClubhouseViewing} from './clubhouseMvpPolicy.js';
 // AUTH-02 candidate: exact PR #31 contracts. No automatic v1 fallback.
 import {CONSENT02_RELEASE_ACCEPTED,AUTH02_LEGAL_READ_ACCEPTED,isFrozenNotice,readNotice,readReceipt} from './onboardingConsent02.js';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,7 +40,7 @@ export function createGuardianOnboardingService({client,captureSession,isCurrent
   list:(team,after=null,signal)=>rpc('sdl_auth_onboarding_list',{p_team:id(team),p_limit:50,p_after:after==null?null:id(after)},signal),
   rotate:(invite,revision,signal)=>rpc('sdl_auth_onboarding_rotate',{p_id:id(invite),p_revision:revision},signal),
   revoke:(invite,revision,signal)=>rpc('sdl_auth_onboarding_revoke',{p_id:id(invite),p_revision:revision},signal),
-  legalNotice:signal=>publicRpc('sdl_auth_legal_notice',{},signal).then(readNotice).then(n=>releaseAccepted||isFrozenNotice(n)?n:null),
+  legalNotice:signal=>publicRpc('sdl_auth_legal_notice',{},signal).then(readNotice).then(n=>(globalThis.location?.origin==='https://sdl-ux-live.pages.dev'||!releaseAccepted)?(isFrozenNotice(n)?n:null):n),
   registrationAccept:(invitation,notice,accepted,signal)=>{
    const n=readNotice(notice);if(!n||accepted!==true)throw Error('Accept the current legal documents.');
    return publicRpc('sdl_auth_registration_accept',{p_token:token(invitation),p_version:n.version,p_digest:n.digest,p_accept:true},signal).then(v=>{const receipt=readReceipt(v);if(!receipt)throw Error('Invalid registration receipt');return receipt;});
@@ -49,7 +48,6 @@ export function createGuardianOnboardingService({client,captureSession,isCurrent
   preview:(invitation,acceptance,signal)=>{gate();return rpc('sdl_auth_onboarding_preview_v2',{p_token:token(invitation),p_acceptance:token(acceptance)},signal);},
   confirm:(invitation,acceptance,preview,players,form,signal)=>{
    gate();if(form.guardian!==true||typeof form.video!=='boolean')throw Error('Explicit guardian and video choices required.');
-   if(form.video)requireClubhouseViewing();
    if(!['en','zh-Hant','zh-Hans','ja'].includes(form.language))throw Error('Choose a supported language.');
    return rpc('sdl_auth_onboarding_confirm_v2',{p_token:token(invitation),p_acceptance:token(acceptance),p_preview:id(preview.preview_id),p_players:ids(players),p_guardian:true,p_name:text(form.name,120),p_language:form.language,p_mobile:mobile(form.mobile),p_video:form.video},signal);
   },

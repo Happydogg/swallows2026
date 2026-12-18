@@ -52,7 +52,7 @@ export const GuardianInvitationCenter={
    <div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="text-xl font-bold">Player &amp; Guardian Management</h2><p class="text-xs sdl-muted">Exact authorized team · invitations and family links</p></div><button type="button" class="sdl-secondary px-3 py-2 text-sm" :disabled="controller.loading.value||controller.writeBusy.value||controller.denied.value||!controller.teams.value.length" @click="controller.openRegistration()">+ Add player</button></div>
    <p v-if="!scope" class="text-sm text-amber-300">Select a specific authorized team above before managing invitations.</p>
    <template v-else>
-   <p role="status" class="rounded-xl border border-amber-600/40 bg-amber-950/20 p-3 text-sm text-amber-300">Staging test only. Use synthetic accounts. Parent activation requires the approved privacy notice; email delivery and Google sign-in are not active.</p>
+   <p role="status" class="rounded-xl border border-amber-600/40 bg-amber-950/20 p-3 text-sm text-amber-300">Staging test only. Use synthetic accounts. Use only synthetic accounts and private invitation links.</p>
    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Guardian invitation summary">
     <div class="sdl-inset p-3"><p class="text-xs sdl-muted">Players loaded</p><p class="text-2xl font-bold">{{rows.length}}</p><p v-if="controller.nextAfter.value" class="text-xs sdl-muted">More in roster</p></div>
     <div class="sdl-inset p-3"><p class="text-xs sdl-muted">With active linked guardians</p><p class="text-xl font-bold">{{summaryReady?linked:'—'}}</p><p class="text-xs sdl-muted">{{checked}} of {{rows.length}} checked</p></div>
@@ -74,7 +74,7 @@ export const GuardianInvitationCenter={
     <label class="block text-sm">Email address<input v-model="form.email" type="email" required maxlength="254" :disabled="busy" autocomplete="off" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3"/></label>
     <label class="block text-sm">Relationship<select v-model="form.relationship" :disabled="busy" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3"><option value="parent">Parent</option><option value="guardian">Legal guardian</option></select></label>
     <label class="block text-sm">Mobile number (optional, international)<input v-model="form.mobile" type="tel" placeholder="+852..." :disabled="busy" autocomplete="off" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3"/></label>
-    <button type="submit" :disabled="busy||writeUncertain||!eligible||!listReady||!form.name.trim()||!form.email.trim()" class="sdl-primary w-full px-3 py-3 disabled:opacity-50">Generate private invitation</button><button type="button" disabled class="sdl-secondary w-full px-3 py-2 opacity-60">Send by email · unavailable</button>
+    <button type="submit" :disabled="busy||writeUncertain||!eligible||!listReady||!form.name.trim()||!form.email.trim()" class="sdl-primary w-full px-3 py-3 disabled:opacity-50">Generate private invitation</button>
    </form>
    <div v-if="link" class="sdl-panel space-y-2 p-3"><p class="text-sm font-semibold break-all">Private link for {{linkRecipient}}</p><input :value="link" readonly aria-label="Private invitation link" class="w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm"/><button type="button" @click="copyLink" class="sdl-primary px-4 py-2">Copy link</button><a :href="'https://wa.me/?text='+encodeURIComponent('Private Sideline Diary invitation. Sign in with your invited email: '+link)" target="_blank" rel="noopener noreferrer" class="sdl-secondary inline-block px-4 py-2">Share on WhatsApp</a><p class="text-xs sdl-muted">Copy before refreshing; raw tokens are not returned in invitation history.</p></div>
    <div class="flex flex-wrap items-center gap-2"><h3 class="mr-auto font-bold">Invitation history</h3><button type="button" @click="loadList()" :disabled="busy" class="sdl-secondary px-3 py-2 text-sm">Refresh invitations</button></div>
@@ -92,23 +92,23 @@ export const GuardianInvitationCenter={
 };
 export const AccountFamilyPanel={
  name:'AccountFamilyPanel',
- props:{user:{type:Object,required:true},players:{type:Array,default:()=>[]},links:{type:Array,default:()=>[]},loading:Boolean},
+ props:{user:{type:Object,required:true},auth:{type:Object,default:null},players:{type:Array,default:()=>[]},links:{type:Array,default:()=>[]},loading:Boolean},
  setup(props){
   const relationship=p=>props.links.find(l=>l.athlete_id===p.athlete_id&&l.status==='verified')?.relationship||'Not recorded';
   const emailVerified=Vue.computed(()=>Boolean(props.user.email_confirmed_at));
-  return {relationship,emailVerified};
+  const name=Vue.computed(()=>props.user.user_metadata?.full_name||props.user.user_metadata?.name||'Not available');const google=Vue.computed(()=>props.user.identities?.some(i=>i.provider==='google')?'Connected':'Not connected');async function managePassword(){if(!props.auth)return;props.auth.loginEmail.value=props.user.email||'';await props.auth.recoverPassword();}return {relationship,emailVerified,name,google,managePassword};
  },
  template:`
  <div class="space-y-4" aria-label="Account and family management">
   <section class="sdl-panel space-y-3 p-4" aria-label="My account"><h2 class="sdl-section-title">My account</h2>
-   <dl class="space-y-2 text-sm"><div><dt class="sdl-muted">Full name</dt><dd>Account profile service pending</dd></div><div><dt class="sdl-muted">Email</dt><dd class="break-all">{{user.email||'Not available'}} · {{emailVerified?'Verified':'Verification status unavailable'}}</dd></div><div><dt class="sdl-muted">Mobile number</dt><dd>Not available · not a login method</dd></div><div><dt class="sdl-muted">Google connection</dt><dd>Not available yet</dd></div></dl>
-   <div class="flex flex-wrap gap-2"><button type="button" disabled class="sdl-secondary px-3 py-2 text-sm opacity-60">Edit account details</button><button type="button" disabled class="sdl-secondary px-3 py-2 text-sm opacity-60">Manage password</button></div><p class="text-xs sdl-muted">Use Preferences below to change language.</p>
+   <dl class="space-y-2 text-sm"><div><dt class="sdl-muted">Full name</dt><dd>{{name}}</dd></div><div><dt class="sdl-muted">Email</dt><dd class="break-all">{{user.email||'Not available'}} · {{emailVerified?'Verified':'Verification status unavailable'}}</dd></div><div><dt class="sdl-muted">Mobile number</dt><dd>Not available · not a login method</dd></div><div><dt class="sdl-muted">Google connection</dt><dd>{{google}}</dd></div></dl>
+   <div class="flex flex-wrap gap-2"><button v-if="auth?.providerEnabled" type="button" @click="managePassword" :disabled="auth.authBusy.value" class="sdl-secondary px-3 py-2 text-sm">Manage password</button><p v-if="auth?.authNotice.value" role="status">{{auth.authNotice.value}}</p><p v-if="auth?.authError.value" role="alert">{{auth.authError.value}}</p></div><p class="text-xs sdl-muted">Use Preferences below to change language.</p>
   </section>
   <section class="sdl-panel space-y-3 p-4" aria-label="My children"><h2 class="sdl-section-title">My children</h2><p v-if="loading" role="status" class="text-sm sdl-muted">Loading available family profiles…</p>
    <article v-for="p in players" :key="p.id" class="sdl-inset p-3"><p class="font-bold">{{p.preferred_name||'Player'}}</p><p class="text-xs sdl-muted">#{{p.jersey||'–'}} · {{p.team_name||'Team not available'}} · {{relationship(p)}}</p></article>
    <p v-if="!loading&&!players.length" class="text-sm sdl-muted">No linked player profiles are available in this workspace. Switch to Family if available.</p>
-   <p class="text-sm sdl-muted">To accept an additional child, open the private invitation link from your Team Manager.</p><button type="button" disabled class="sdl-secondary px-3 py-2 text-sm opacity-60">Request family association correction</button>
+   <p class="text-sm sdl-muted">To accept an additional child, open the private invitation link from your Team Manager.</p><p class="text-sm">Contact your Team Manager to request a family association correction.</p>
   </section>
-  <section class="sdl-panel space-y-2 p-4" aria-label="Privacy and consent overview"><h2 class="sdl-section-title">Privacy and consent</h2><p class="text-sm sdl-muted">Account access, guardian association and optional media sharing are separate. Existing media consent controls remain available in your authorized Family workspace.</p><p class="text-xs sdl-muted">The new account privacy notice and correction service await approved backend integration.</p></section>
+  <section class="sdl-panel space-y-2 p-4" aria-label="Privacy and consent overview"><h2 class="sdl-section-title">Privacy and consent</h2><p class="text-sm sdl-muted">Account access, guardian association and optional media sharing are separate. Existing media consent controls remain available in your authorized Family workspace.</p><p class="text-xs sdl-muted">Review current legal documents in Me.</p></section>
  </div>`
 };

@@ -1,4 +1,3 @@
-import {requireClubhouseViewing,denyTeamDownload} from './clubhouseMvpPolicy.js';
 // Clean-start v5.1 Worker contract. Every request is authorized again by the Worker.
 import { supabaseClient, SUPABASE_URL, PRIVATE_MEDIA_WORKER_URL } from './config.js';
 export const MEDIA_LIMIT = 40 * 1024 * 1024;
@@ -192,24 +191,23 @@ export function createPrivateMediaService({ auth, client = supabaseClient, baseU
       if(result?.updated!==true)throw new MediaError('Review status unknown. Refresh before retrying.');
       return true;
     },
-    // CONSENT-03: historical consent is not proof of current teammate access.
-    // New grants remain blocked until an exact viewing-only contract is supplied.
+    // Narrow staging-only contracts for SDL-UX-003 integration.
     mediaConsent(playerId,options) { return request(`/v2/media/consent?player_id=${playerIdValue(playerId)}`,options); },
     setMediaConsent(playerId,generation,accept,options) {
       if(typeof accept!=='boolean')throw new MediaError('Explicit consent decision required.');
-      if(accept)throw new MediaError('New viewing permission requires the verified CONSENT-03 backend contract.');
-      return request(`/v2/media/consent?player_id=${playerIdValue(playerId)}`,{...options,method:'POST',body:{generation:playerIdValue(generation),accept:false,policy_version:null}});
+      return request(`/v2/media/consent?player_id=${playerIdValue(playerId)}`,{...options,method:'POST',body:{generation:playerIdValue(generation),accept,policy_version:accept?'sdl004-clubhouse-view-download-v2':null}});
     },
     publicationEligibility(mediaId,options) { return request(`/v2/media/publication-eligibility?media_id=${id(mediaId)}`,options); },
     setMediaPublication(mediaId,teamId,publish,options) {
       if(typeof publish!=='boolean')throw new MediaError('Explicit publication decision required.');
-      if(publish)requireClubhouseViewing();
       return request(`/v2/media/${id(mediaId)}/${publish?'publish':'unpublish'}`,{...options,method:'POST',body:{team_id:playerIdValue(teamId)}});
     },
-    sharedMedia(teamId,cursor,options) {requireClubhouseViewing();return request(`/v2/media/clubhouse?team_id=${playerIdValue(teamId)}${cursor?'&cursor='+encodeURIComponent(cursor):''}`,options);},
-    sharedPlayback(mediaId,teamId,options) {requireClubhouseViewing();return request(`/v2/media/${id(mediaId)}/shared-playback?team_id=${playerIdValue(teamId)}`,{...options,blob:true});},
-    // Preserve the export for callers; no attachment request or playback fallback.
-    sharedDownload() { return denyTeamDownload(); },
+    sharedMedia(teamId,cursor,options) {return request(`/v2/media/clubhouse?team_id=${playerIdValue(teamId)}${cursor?'&cursor='+encodeURIComponent(cursor):''}`,options);},
+    sharedPlayback(mediaId,teamId,options) {return request(`/v2/media/${id(mediaId)}/shared-playback?team_id=${playerIdValue(teamId)}`,{...options,blob:true});},
+    // Fresh authorized attachment request, never reuse a playback blob for saving.
+    sharedDownload(mediaId,teamId,options) {
+      return request(`/v2/media/${id(mediaId)}/shared-download?team_id=${playerIdValue(teamId)}`,{...options,blob:true});
+    },
     async archive(mediaId,options) {
       const result=await request(`/v2/submissions/${id(mediaId)}/archive`,{...options,method:'POST'});
       if(result?.archived!==true||typeof result.deleted!=='boolean')throw new MediaError('Removal status unknown. Refresh before retrying.');
@@ -218,9 +216,6 @@ export function createPrivateMediaService({ auth, client = supabaseClient, baseU
     playback(mediaId, options) { return request(`/v2/submissions/${id(mediaId)}/playback`, { ...options, blob: true }); },
     upload(playerId,file,options) { return submit(playerId,file,options?.submission,options); },
     requestJson(route,options) {
-      if(typeof route==='string'&&/\/shared-download(?:\?|$)/i.test(route))return denyTeamDownload();
-      if(typeof route==='string'&&(/\/shared-playback(?:\?|$)|\/media\/clubhouse(?:\?|$)|\/publish(?:\?|$)/i.test(route)))requireClubhouseViewing();
-      if(typeof route==='string'&&/\/media\/consent(?:\?|$)/i.test(route)&&String(options?.method||'GET').toUpperCase()!=='GET')throw new MediaError('Use the scoped consent withdrawal method.');
       if(!/^\/v2\/[a-z0-9/_-]+(?:\?(?:[a-z0-9=&_+.-]|%[0-9a-f]{2})*)?$/i.test(route)) throw new MediaError('Invalid submission route.');
       return request(route,options);
     },

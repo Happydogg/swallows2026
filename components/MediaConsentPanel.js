@@ -21,7 +21,7 @@ export const MediaConsentPanel={
    status.value=null;checked.value=false;busy.value=false;error.value='';notice.value='';
   }
   function validate(result,id){
-   if(result?.player_id!==id||typeof result.policy_version!=='string'||
+   if(result?.player_id!==id||result.policy_version!=='sdl004-clubhouse-view-download-v2'||
       typeof result.organization_name!=='string'||typeof result.active!=='boolean'||
       typeof result.can_accept!=='boolean'||typeof result.generation!=='string'||!Array.isArray(result.history)){
     throw Error('Invalid consent response.');
@@ -31,7 +31,7 @@ export const MediaConsentPanel={
   async function run(action=null){
    const id=selected.value,previous=status.value;
    if(busy.value||!authorized(id))return;
-   if(action===true)return; // New grants held until signed synthetic acceptance.
+   if(action===true&&(!checked.value||!previous?.can_accept||previous.active))return;
    if(action===false&&!previous?.active)return;
    const identity=props.auth.captureIdentity(),epoch=++sequence;
    if(!props.auth.isCurrentIdentity(identity))return;
@@ -55,8 +55,8 @@ export const MediaConsentPanel={
      }
      result=validate(await service.setMediaConsent(id,generation,action,{signal:controller.signal}),id);
      if(!current())return;
-     if(result.active)throw Error('Withdrawal not confirmed. Refresh the recorded consent status.');
-     notice.value='Withdrawal recorded by the server. Effective teammate access must be verified by the backend; authorized private records are preserved.';
+     notice.value=result.active?'Sharing consent recorded. Videos remain private until explicitly published.':
+      'Sharing consent withdrawn. Future teammate access is blocked; authorized private records are preserved.';
     }
     status.value=result;
    }catch(e){
@@ -85,7 +85,7 @@ export const MediaConsentPanel={
    void Promise.resolve().then(()=>{if(sequence===epoch&&authorized(selected.value))void run();});
   },{immediate:true,flush:'sync'});
   onUnmounted(reset);
-  return {selected,status,checked,busy,error,notice,select,refresh:()=>run(),accept:()=>run(true),withdraw:()=>{if(globalThis.confirm('Withdraw recorded team video permission? Authorized private records are preserved. The backend must block future teammate viewing. Previously delivered copies cannot be recalled.'))void run(false);}};
+  return {selected,status,checked,busy,error,notice,select,refresh:()=>run(),accept:()=>run(true),withdraw:()=>{if(globalThis.confirm('Withdraw team video sharing consent? This blocks future shared access. Previously delivered copies cannot be recalled. Re-acceptance may require resolution of a guardian objection.'))void run(false);}};
  },
  template:`
  <section class="sdl-panel space-y-3 p-4 sm:p-5" aria-label="Clubhouse video sharing consent">
@@ -106,13 +106,17 @@ export const MediaConsentPanel={
   <template v-if="status">
    <div class="rounded-xl border border-slate-700 bg-slate-950/60 p-3">
     <p class="text-xs sdl-muted">Verified club for the selected child profile</p><p class="font-semibold">{{status.organization_name}}</p>
-    <p class="mt-1 text-sm" :class="status.active?'text-emerald-200':'text-slate-300'">{{status.active ? 'Consent recorded · effective viewing not verified' : 'No active consent reported'}}</p>
+    <p class="mt-1 text-sm" :class="status.active?'text-emerald-200':'text-slate-300'">{{status.active ? 'Consent recorded' : 'Not sharing'}}</p>
    </div>
-   <p class="text-sm text-slate-300">Optional standing permission for private team viewing and downloading during continuous club enrollment. Private storage and statistics sharing are separate. Independently approved, explicitly published single-athlete clips require current server authorization.</p>
-   <p class="text-sm text-slate-300">Authorized downloads are for private sporting and learning use only. Withdrawal must stop future teammate access and preserve authorized private family records. Previously delivered copies cannot be recalled. Leaving the club ends consent.</p>
+   <p class="text-sm text-slate-300">Optional standing consent for this continuous club enrollment. A consent record alone does not establish effective teammate access. Private storage and statistics sharing are separate. Only independently approved, explicitly published single-athlete clips may be shared with authorized current team members.</p>
+   <p class="text-sm text-slate-300">Consent includes viewing and downloading. Authorized team members may save explicitly published clips when the download feature is enabled. Withdrawal stops future teammate access and preserves authorized private records; copies already delivered cannot be remotely deleted. Leaving the club ends consent.</p>
    <p class="text-xs text-slate-400">Policy: {{status.policy_version}}</p>
    <p v-if="status.active && status.accepted_at" class="text-xs text-slate-400">Accepted: {{new Date(status.accepted_at).toLocaleString()}}</p>
-   <p class="text-sm text-amber-200">New viewing and downloading permission is held pending signed synthetic acceptance. Existing recorded consent does not prove current Clubhouse access.</p>
+   <template v-if="!status.active && status.can_accept">
+    <label class="flex min-h-11 items-start gap-3 rounded-xl border border-slate-600 bg-slate-950/60 p-3 text-sm"><input type="checkbox" v-model="checked" :disabled="busy" class="mt-1 h-5 w-5 shrink-0">I voluntarily authorize approved videos of this synthetic player to be viewed and downloaded by authorized current team members within this club.</label>
+    <button type="button" @click="accept" :disabled="busy || !checked" class="sdl-primary px-4 py-3 text-sm disabled:opacity-50">Grant sharing consent</button>
+   </template>
+   <p v-else-if="!status.active" class="text-sm text-amber-200">Acceptance unavailable. Check current enrollment, participation restrictions or unresolved guardian objections.</p>
    <button v-if="status.active" type="button" @click="withdraw" :disabled="busy" class="sdl-secondary px-4 py-3 text-sm">Withdraw sharing consent</button>
    <details v-if="status.history.length"><summary class="cursor-pointer text-sm">Consent record history</summary><ul class="text-xs text-slate-400"><li v-for="(entry,i) in status.history" :key="i">{{entry.action}} · {{new Date(entry.at).toLocaleString()}}</li></ul></details>
   </template>
