@@ -1,7 +1,9 @@
 // SDL-UX-004: Authenticated staging player browser, presentation only.
 // The coordinator supplies only coach-RPC or verified-guardian scoped rows.
+import { TeamCrest } from './TeamCrest.js';
 export const StagingDataBrowser = {
   name: 'StagingDataBrowser',
+  components: { TeamCrest },
   props: {
     players: { type: Array, required: true },
     mode: { type: String, required: true },
@@ -47,13 +49,13 @@ export const StagingDataBrowser = {
         <article v-for="player in visiblePlayers" :key="(player.team_id || 'family') + ':' + player.id"
           class="sdl-panel space-y-3 p-4">
           <div class="flex items-center gap-3">
-            <div class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-blue-950 font-black text-cyan-200">
-              <img v-if="player.photo_url" :src="player.photo_url" alt="" class="h-full w-full object-cover" referrerpolicy="no-referrer">
+            <div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-blue-950 font-black text-cyan-200 shadow-sm">
+              <img v-if="player.photo_url" :src="player.photo_url" alt="" class="h-full w-full object-cover object-top" referrerpolicy="no-referrer">
               <span v-else>#{{ player.jersey || '–' }}</span>
             </div>
             <div class="min-w-0 flex-1">
               <h2 class="truncate text-base font-bold text-white">{{ player.preferred_name || 'Unnamed athlete' }}</h2>
-              <p class="mt-0.5 truncate text-xs sdl-muted">#{{ player.jersey || '–' }}<span v-if="player.team_name"> · {{ player.team_name }}</span><span v-if="player.position"> · {{ player.position }}</span></p>
+              <p class="mt-0.5 flex items-center gap-1.5 truncate text-xs sdl-muted"><team-crest v-if="player.team_name" :name="player.team_name" size="xs"></team-crest><span>#{{ player.jersey || '–' }}<span v-if="player.team_name"> · {{ player.team_name }}</span><span v-if="player.position"> · {{ player.position }}</span></span></p>
               <p class="mt-0.5 text-xs sdl-muted">Bats {{ player.bats || '–' }} · Throws {{ player.throws || '–' }}</p>
             </div>
           </div>

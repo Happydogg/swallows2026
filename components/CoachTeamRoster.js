@@ -1,6 +1,8 @@
 // SDL-004-006: Separate coach-only roster. No private player profile navigation.
+import { TeamCrest } from './TeamCrest.js';
 export const CoachTeamRoster = {
   name: 'CoachTeamRoster',
+  components: { TeamCrest },
   emits: ['open-review', 'open-profile'],
   setup(props) {
     const selectedTeam=Vue.ref('');
@@ -32,11 +34,14 @@ export const CoachTeamRoster = {
   template: `
     <section class="space-y-4" aria-label="Coach team roster">
       <header class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 class="text-2xl font-bold tracking-tight text-white">Team roster</h2>
-          <p class="text-xs text-slate-400">Select a player to view their profile, measurements and videos.</p>
+        <div class="flex items-center gap-2.5">
+          <team-crest v-if="teamOptions.length === 1" :name="teamOptions[0].name" size="sm"></team-crest>
+          <div>
+            <h2 class="text-2xl font-bold tracking-tight text-white">{{ teamOptions.length === 1 ? teamOptions[0].name : 'Team roster' }}</h2>
+            <p class="text-xs sdl-muted">Tap a player to view profile, stats and videos.</p>
+          </div>
         </div>
-        <span class="text-sm text-slate-300">{{ displayedRoster.length }} players</span>
+        <span class="rounded-full border border-slate-600 px-3 py-1 text-xs font-semibold sdl-muted">{{ displayedRoster.length }} players</span>
       </header>
       <label v-if="showTeamFilter" class="block text-sm">Team<select v-model="selectedTeam" class="block w-full mt-1 rounded bg-slate-900 p-3"><option value="">All authorized teams</option><option v-for="team in teamOptions" :key="team.id" :value="team.id">{{ team.name }}</option></select></label>
       <label class="block text-sm">Search by name or jersey

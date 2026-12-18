@@ -106,7 +106,10 @@ export const GuardianInvitationCenter={
    <p v-if="loading" role="status" class="text-sm sdl-muted">Loading available family profiles…</p>
    <div v-if="players.length" class="grid gap-2.5 sm:grid-cols-2">
     <article v-for="p in players" :key="p.id" class="sdl-inset flex items-center gap-3 p-3">
-     <span aria-hidden="true" class="grid h-11 w-11 shrink-0 place-content-center rounded-xl bg-blue-950 font-mono text-sm font-black text-cyan-200">#{{p.jersey||'–'}}</span>
+     <span aria-hidden="true" class="grid h-12 w-12 shrink-0 place-content-center overflow-hidden rounded-xl bg-blue-950 font-mono text-sm font-black text-cyan-200 shadow-sm">
+      <img v-if="p.photo_url" :src="p.photo_url" alt="" class="h-full w-full object-cover object-top" referrerpolicy="no-referrer"/>
+      <span v-else>#{{p.jersey||'–'}}</span>
+     </span>
      <div class="min-w-0 flex-1"><p class="truncate font-bold">{{p.preferred_name||'Player'}}</p><p class="mt-0.5 truncate text-xs sdl-muted">{{childSummary(p)}}</p></div>
     </article>
    </div>

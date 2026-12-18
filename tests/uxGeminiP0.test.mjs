@@ -94,3 +94,48 @@ test('Declutter pass removes staging jargon from Parent Team and simplifies Acti
   assert.equal(singleOptional.visible.value, true);
   assert.equal(singleOptional.compactOptional.value, true);
 });
+
+test('TeamCrest renders Swallows YS emblem for Swallows names and initials for other teams', async () => {
+  const runtime = process.env.SDL004_VUE_RUNTIME;
+  if (runtime) globalThis.Vue = await import(pathToFileURL(runtime).href);
+  const { TeamCrest } = await import('../components/TeamCrest.js');
+
+  const swallows = TeamCrest.setup({ name: 'Swallows U12', size: 'lg' });
+  assert.equal(swallows.isSwallows.value, true);
+  assert.equal(swallows.initials.value, 'SU');
+
+  const other = TeamCrest.setup({ name: 'Harbour Titans', size: 'sm' });
+  assert.equal(other.isSwallows.value, false);
+  assert.equal(other.initials.value, 'HT');
+});
+
+test('CoachHome adapts cleanly to single-team and multi-club/multi-team scopes', async () => {
+  const runtime = process.env.SDL004_VUE_RUNTIME;
+  if (runtime) globalThis.Vue = await import(pathToFileURL(runtime).href);
+  const { CoachHome } = await import('../components/CoachHome.js');
+
+  const multi = CoachHome.setup({
+    roster: [
+      { id: 'p1', team_id: 't1', team_name: 'Swallows U12', preferred_name: 'Ethan Chen', jersey: '12' },
+      { id: 'p2', team_id: 't2', team_name: 'Swallows U10', preferred_name: 'Noah Lam', jersey: '10' }
+    ],
+    organizations: [{ id: 'o1', name: 'Swallows Baseball Club' }],
+    teams: [{ id: 't1', organization_id: 'o1', name: 'Swallows U12' }, { id: 't2', organization_id: 'o1', name: 'Swallows U10' }],
+    selectedOrganizationId: '',
+    selectedTeamId: '',
+    authorizedTeamCount: 2
+  });
+  assert.equal(multi.teamCards.value.length, 2);
+  assert.equal(multi.bannerTitle.value, '2 Assigned Teams');
+
+  const focused = CoachHome.setup({
+    roster: [{ id: 'p1', team_id: 't1', team_name: 'Swallows U12', preferred_name: 'Ethan Chen', jersey: '12' }],
+    organizations: [{ id: 'o1', name: 'Swallows Baseball Club' }],
+    teams: [{ id: 't1', organization_id: 'o1', name: 'Swallows U12' }, { id: 't2', organization_id: 'o1', name: 'Swallows U10' }],
+    selectedOrganizationId: '',
+    selectedTeamId: 't1',
+    authorizedTeamCount: 1
+  });
+  assert.equal(focused.teamCards.value.length, 0);
+  assert.equal(focused.bannerTitle.value, 'Swallows U12');
+});

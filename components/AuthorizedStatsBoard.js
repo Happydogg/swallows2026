@@ -33,8 +33,16 @@ export const AuthorizedStatsBoard = {
         (65-((Number(r[m.key])-lo)/range)*53).toFixed(1)
       ].join(',')).join(' ');
     };
+    const lastPoint=(rows,m)=>{
+      const present=available(rows,m.key);
+      if(present.length<2)return null;
+      const vals=present.map(r=>Number(r[m.key]));
+      const lo=Math.min(...vals),hi=Math.max(...vals),range=Math.max(hi-lo,0.1);
+      const v=vals.at(-1);
+      return {x:'232.0',y:(65-((v-lo)/range)*53).toFixed(1)};
+    };
     const recordedMetrics = Vue.computed(() => metrics.filter(metric => last(props.controller.sessions.value, metric)));
-    return {...props.controller,recordedMetrics,first,last,value,delta,points};
+    return {...props.controller,recordedMetrics,first,last,value,delta,points,lastPoint};
   },
   template:`
     <section :class="contextOnly ? 'space-y-3' : 'space-y-4 border-t border-slate-700 pt-4'"
@@ -74,20 +82,26 @@ export const AuthorizedStatsBoard = {
         No permitted measurements are recorded for this player.
       </p>
       <template v-if="!busy && !error && sessions.length">
-        <div class="grid grid-cols-1 gap-3" :class="recordedMetrics.length > 1 ? 'sm:grid-cols-2 xl:grid-cols-3' : ''">
-          <article v-for="m in recordedMetrics" :key="m.key" class="sdl-inset p-4">
-            <p class="text-xs font-bold uppercase tracking-wide text-slate-300">{{ m.name }}</p>
-            <p class="mt-2 text-2xl font-bold tabular-nums text-white">{{ value(last(sessions,m),m) }}</p>
-            <div v-if="points(sessions,m)" class="mt-1 flex flex-wrap justify-between gap-2 text-sm text-slate-400">
-              <span>{{ value(first(sessions,m),m) }} initially</span>
-              <span class="font-bold text-slate-200">{{ delta(sessions,m) }}</span>
+        <div class="grid grid-cols-1 gap-3.5" :class="recordedMetrics.length > 1 ? 'sm:grid-cols-2 xl:grid-cols-3' : ''">
+          <article v-for="m in recordedMetrics" :key="m.key" class="sdl-inset space-y-2 p-4">
+            <div class="flex items-baseline justify-between gap-2">
+              <p class="text-xs font-bold uppercase tracking-wider sdl-muted">{{ m.name }}</p>
+              <span v-if="points(sessions,m)" class="rounded-full border border-emerald-500/30 bg-emerald-950/30 px-2 py-0.5 text-xs font-bold tabular-nums text-emerald-300">{{ delta(sessions,m) }}</span>
             </div>
-            <p v-else class="mt-1 text-sm sdl-muted">One recorded result · no comparison yet</p>
-            <svg v-if="points(sessions,m)" viewBox="0 0 240 75" role="img" :aria-label="m.name+' trend for '+selected.preferred_name"
-              class="mt-3 h-20 w-full" preserveAspectRatio="none">
-              <line x1="8" x2="232" y1="65" y2="65" stroke="#475569" stroke-width="1"></line>
-              <polyline v-if="points(sessions,m)" :points="points(sessions,m)" fill="none" :stroke="m.color" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></polyline>
-            </svg>
+            <p class="text-3xl font-black tabular-nums tracking-tight text-white">{{ value(last(sessions,m),m) }}</p>
+            <template v-if="points(sessions,m)">
+              <svg viewBox="0 0 240 75" role="img" :aria-label="m.name+' trend for '+selected.preferred_name"
+                class="h-20 w-full" preserveAspectRatio="none">
+                <line x1="8" x2="232" y1="65" y2="65" stroke="#475569" stroke-width="1" stroke-opacity="0.45"></line>
+                <polyline :points="points(sessions,m)" fill="none" :stroke="m.color" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></polyline>
+                <circle v-if="lastPoint(sessions,m)" :cx="lastPoint(sessions,m).x" :cy="lastPoint(sessions,m).y" r="4.5" :fill="m.color"></circle>
+              </svg>
+              <div class="flex justify-between text-xs sdl-muted">
+                <span>{{ value(first(sessions,m),m) }} start</span>
+                <span>Latest</span>
+              </div>
+            </template>
+            <p v-else class="text-xs sdl-muted">One recorded result · no comparison yet</p>
           </article>
         </div>
         <details class="border-t border-slate-700 pt-3">

@@ -65,13 +65,14 @@ import { PlayerProfile } from '../components/PlayerProfile.js';
 import { SessionFormModal } from '../components/SessionFormModal.js';
 import { UploadVideoModal } from '../components/UploadVideoModal.js';
 import { ArAnalyzerModal } from '../components/ArAnalyzerModal.js';
+import { TeamCrest } from '../components/TeamCrest.js';
 
 const { createApp, ref, onMounted, onUnmounted, markRaw, computed } = Vue;
 
 createApp({
   components: {
     PilotWorkspace, PerformanceInbox, LoginLanding, AppShell, CoachHome, ParentHome, StatsHub, AuthorizedStatsBoard, StagingDataBrowser, AvatarManager, InviteOnboarding, GuardianInvitationCenter, AccountFamilyPanel, AccountLegalPanel, AppHeader, TeamOverview, CoachTeamRoster, PlayerFormModal, PlayerProfile, PrivateMediaPanel, MediaConsentPanel, MediaPublicationPanel, ClubhouseMediaPanel, SubmissionWorkspace, ClubEnrollmentAdmin,
-    SessionFormModal, UploadVideoModal, ArAnalyzerModal, ManagedRoster, PerformanceWorkspace, ActionCenter, VideoReviewInbox, VideoLibrary, CoachBatchUpload
+    SessionFormModal, UploadVideoModal, ArAnalyzerModal, ManagedRoster, PerformanceWorkspace, ActionCenter, VideoReviewInbox, VideoLibrary, CoachBatchUpload, TeamCrest
   },
   setup() {
     const savedLang = localStorage.getItem('swallows_lang');
