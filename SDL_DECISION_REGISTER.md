@@ -2,6 +2,19 @@
 
 **Updated:** 2026-11-29 (working mirror; unresolved canonical IDs). Reconcile with original decisions and external SDL Master Directory; this is not a replacement for historical evidence.
 
+## SDL-000 | PA-02/PA-03 backend candidate review and PA-04 handoff (19 December 2026)
+
+**Disposition:** PA-02/PA-03 backend candidate **source-verified and accepted for PA-04 integration**, not accepted as hosted staging deployed. Exact [candidate commit](https://github.com/Happydogg/swallows2026/commit/e4bdfcfffa2df1aa5d1ca1dec249cd2b43e868ec), branch `task/sdl-004-pa02-pa03`, is one commit ahead/zero behind UX Live baseline `cb6ea978bf3800c9587018e969b29298d6ef34db`. GitHub compare lists 17 changed files: 3 versioned SQL migrations, Platform Administration adapter, invitation Edge + shared transport, recipient changes, tests, release/preflight/postflight/rollback scripts and two handoffs. Source and documentation reviewed read-only by SDL-000; no live service tests independently rerun. Focused 14/14, existing club 17/17, mocked browser 9/9, video/Vue 160/160 and full 464/469 with five inherited failures are **SDL-004 reported local results**, not independent CI; commit message includes `[skip ci]` and combined commit statuses were empty at review. The candidate is **not** production verified.
+
+**Decision:** Authorize Gemini to develop PA-04 UI candidate on an isolated branch using [exact backend contract](https://github.com/Happydogg/swallows2026/blob/e4bdfcfffa2df1aa5d1ca1dec249cd2b43e868ec/docs/SDL-004-PA02-PA03-GEMINI.md) and [adapter](https://github.com/Happydogg/swallows2026/blob/e4bdfcfffa2df1aa5d1ca1dec249cd2b43e868ec/js/platformAdministrationService.js). Four sections: Overview / Clubs / Accounts / Activity. Reuse one account and existing role switch. Implement explicit TOTP step-up for sensitive operations, no auto-step-up or automatic write replay. Preserve separate family/staff stores, account scope, five tabs and existing working flows. Use mocks and disabled/unavailable state until reviewed backend release. No changes to SQL, RLS, Auth policy, role grants, media or legal notice by Gemini.
+
+**Release hold:** No approval in this handoff to apply three migrations or new execution grants, enable hosted invitation mail/recipient, create or elevate synthetic Platform Admin, deploy to shared staging/production, activate real families or merge main. SDL-004 staging operator must confirm MFA and hook status, exact migration ledger, recoverability, controlled synthetic operator/inboxes, deployed Edge/JWT and negative write checks. Hosted PA-05 acceptance follows PA-04 and separately authorized staging application. One targeted review finding: PA-03 activity pagination uses the shared `pa_page` helper whose cursor is the last row's id; confirm descending-history `before` semantics with >limit rows on hosted PA-05 before accepting multi-page Activity. Do not mark this a proven security issue. Preserve existing four-role QA credentials and roles.
+
+**Next:** Gemini PA-04 candidate, SDL-004 staging release readiness preparation in parallel, SDL-000 owner release decision after exact evidence. [Release handoff](https://github.com/Happydogg/swallows2026/blob/e4bdfcfffa2df1aa5d1ca1dec249cd2b43e868ec/docs/SDL-004-PA02-PA03-RELEASE.md).
+
+---
+
+
 ## SDL-000 | PA-01 approval and PA-02/PA-03 assignment (19 December 2026)
 
 Approved by owner on 19 December 2026: single-identity Platform Admin workspace with Overview, Clubs, Accounts and Activity, centered on self-service club onboarding. System monitoring/billing deferred. PA-02 and PA-03 candidate development approved; no live migration, privilege expansion or production deployment authorized by this record.
