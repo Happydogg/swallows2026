@@ -368,7 +368,7 @@ createApp({
           if(!current())return;
           // Preserve the established dual-role family cards. Links are verified
           // independently; neither projection can grant the other's role.
-          const linked = auth.isVerifiedGuardian.value ? await fetchVerifiedGuardianPlayers(auth.guardianLinks.value) : [];
+          const linked = auth.isVerifiedGuardian.value ? await fetchVerifiedGuardianPlayers(auth.guardianLinks.value, {context: auth.accountContext.value}) : [];
           if (!current()) return;
           players.value=[...new Map([...coachRoster.value,...linked].map(p=>[p.id,p])).values()].sort(compareJerseys);
           sessions.value=[];drillVideos.value=[];
@@ -376,7 +376,7 @@ createApp({
         }
         if (workspaceMode.value === 'family' && auth.isVerifiedGuardian.value) {
           // Family history is loaded only through the narrow Worker RPC in the workspace.
-          const linked = await fetchVerifiedGuardianPlayers(auth.guardianLinks.value);
+          const linked = await fetchVerifiedGuardianPlayers(auth.guardianLinks.value, {context: auth.accountContext.value});
           if (!current()) return;
           players.value = linked.sort(compareJerseys);
           sessions.value = [];
