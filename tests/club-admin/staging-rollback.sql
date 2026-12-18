@@ -27,6 +27,39 @@ BEGIN
  create temporary table test_sessions on commit drop as select id user_id,gen_random_uuid() id from public.profiles where id=any(array[ca,tm,target,alternate,outsider,coach,guardian,otheradmin,pa,four_role]);
  insert into auth.sessions(id,user_id,created_at,updated_at,not_after)
  select id,user_id,now(),now(),now()+interval '2 minutes' from test_sessions;
+
+ -- Rehearse the owner-confirmed dashboard path before any other fixture writes.
+ -- Roll back this block separately so a revoked pair cannot affect later tests.
+ begin
+   select s.id into strict sid from test_sessions s where s.user_id=four_role;
+   perform set_config('request.jwt.claims',jsonb_build_object('sub',four_role,'session_id',sid,'role','authenticated')::text,true);
+   set local role authenticated;
+   page:=public.sdl_v5_staff_directory(org,a1);
+   if not exists (
+     select from jsonb_array_elements(page->'members') member
+     where member->>'id'=target::text and member->>'name'='QA coach.a2'
+       and member->'assignments' @> jsonb_build_array(jsonb_build_object(
+         'team_id',a1,'role','manager','allowed_action','grant'))
+   ) then raise exception 'A1 manager candidate missing for four-role admin'; end if;
+   begin
+     perform public.sdl_v5_set_staff(a1,four_role,'manager',true,'QA self');
+     raise exception 'four-role admin delegated to self';
+   exception when sqlstate '22023' then null; end;
+   perform public.sdl_v5_set_staff(a1,target,'manager',true,'QA four-role');
+   perform public.sdl_v5_set_staff(a1,target,'manager',false,'QA four-role');
+   perform public.sdl_v5_team_settings(a1,'QA A1 temporary rename',false,'QA four-role');
+   reset role;
+   if (select count(distinct e.action) from sdl_rbac_v5.events e
+       where e.actor=four_role and e.team_id=a1 and e.organization_id=org
+         and e.reason='QA four-role' and e.occurred_at>=now()
+         and (e.action='team_updated' or
+              (e.target_id=target and e.action in ('manager_assigned','manager_removed')))) <> 3
+     or not exists (select from public.teams where id=a1 and name='QA A1 temporary rename' and status='active')
+     or not exists (select from public.team_memberships where user_id=target and team_id=a2 and role='coach' and status='active')
+   then raise exception 'four-role audit, rename or A2 role preservation failed'; end if;
+   raise exception 'restore A1 baseline' using errcode='Z0002';
+ exception when sqlstate 'Z0002' then null; end;
+
  reset role;
  select s.id into strict sid from test_sessions s where s.user_id=ca;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',ca,'session_id',sid,'role','authenticated')::text,true);
