@@ -58,3 +58,9 @@ First hide the new controls and disable the staff mail entry point. Withdraw the
 3. rollback-directory.sql restores the prior directory only if necessary. It restores the known max(uuid) defect, so disable staff writes first.
 
 Verify function permissions and guardian login before committing. The scripts were rehearsed with rollback. They retain audit history, private receipts, created teams and accepted memberships. Archive only designated test teams and remove grants individually after review. Do not delete shared Auth identities. Reinstallation after rollback needs a forward change that accounts for retained tables.
+
+## Hosted acceptance status
+
+The operator reported signing in, but the returning Cloud browser had lost the original tab. A fresh load of UX Live showed the sign-in form and the secure browser prompt could not initialize. The hosted authenticated role change and settings scenarios remain unverified. Do not record a browser pass from the SQL harness. The staff email endpoint returned 204 on preflight from UX Live and 401 without credentials. The isolated preview hostname could not be fetched from this Cloud network.
+
+The final staging check found zero new team requests, staff invitations, staff registration receipts, simulated new Auth identities or A1 role rows for the two selected A2 targets. All four private tables had RLS enabled and no direct authenticated data privileges. The normal QA accounts remain available for owner acceptance. No invitation was sent to a mailbox.
