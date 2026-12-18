@@ -2,6 +2,12 @@
 
 **Updated:** 2026-11-29 (latest coordination overlay; historical records preserved). **Status:** Working GitHub coordination mirror. Reconcile against the independent SDL Master Directory before calling this authoritative.
 
+## SDL-000 | PA-01 approval and PA-02/PA-03 assignment (19 December 2026)
+
+PA-01 owner-approved interface and functional scope; SDL-004 assigned PA-02 (club creation and initial Club Admin onboarding) and PA-03 (dashboard, club and account directories, activity). PA-04 Gemini integration and PA-05 hosted synthetic acceptance remain pending. Existing platform RBAC and AAL2-sensitive-write gates preserved.
+
+[SDL-004 implementation handoff](docs/SDL-000-PA-01-TO-SDL-004-PA-02-PA-03-2026-12-19.md).
+
 ## SDL-000 | Owner functional acceptance 9/9 (18 December 2026)
 
 18 December 2026 HKT | Owner reports PASS on all nine AUTH-02 UX Live functional acceptance checklist items: existing email/password login, synthetic-player Team Manager invitation, private browser invitation, legal acceptance + email OTP registration, correct player confirmation and registration, Google sign-in return, approved published test video view/download, withdrawal with continued private family access, password recovery. Owner-reported hands-on acceptance, not independent signed test by SDL-000. Earlier owner observations remain open: automatic invitation email unavailable (manual link sharing works; recovery and OTP received), video consent reacceptance unavailable after withdrawal for synthetic QA Player A1-2 profile #61, team name unavailable. Do not mark these defects resolved or assume cross-account denial independently verified; investigate targeted existing logic/fixture and signed teammate denial as part of short functional closure. Profile editing and manual identity linking unverified, defer if nonessential and normal identity preservation works. No new legal work, broad audit or unrelated regression. UX Live accepted on core checklist; recommend targeted functional closure then separately authorized canonical staging promotion and real-family pilot release. No production deployment or real-family activation authorized by this acceptance. Latest deployment evidence: PR31 comment 7826360489, commit 777820233648d2191b2c9ca2055f80d3884a9d8c, deployment b628231a-cd84-4973-aaa6-33e2615be460 (reported).
