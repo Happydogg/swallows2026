@@ -1,6 +1,8 @@
 // Scoped Club Admin / Team Manager roster. All writes require a separate server RPC.
+import { TeamCrest } from './TeamCrest.js';
 export const ManagedRoster = {
   name: 'ManagedRoster',
+  components: { TeamCrest },
   props: { controller: { type: Object, required: true }, home: Boolean, scopeOnly: Boolean },
   emits: ['organization', 'team', 'retry', 'more', 'open-profile', 'navigate'],
   setup(props) {
@@ -18,11 +20,16 @@ export const ManagedRoster = {
   },
   template: `
     <section class="space-y-4" aria-label="Authorized administrative roster">
-      <header v-if="!scopeOnly" class="sdl-panel p-4">
-        <p class="text-xs font-bold uppercase tracking-wide text-cyan-300">Verified workspace</p>
-        <h1 class="mt-2 text-2xl font-black">{{ controller.role.value === 'club_admin' ? 'Club Admin' : 'Team Manager' }} {{ home ? 'Dashboard' : 'Roster' }}</h1>
-        <p class="mt-2 text-sm text-slate-400">Authorized roster for your scope. Registration and team assignments are separate from performance, family and media permissions.</p>
-        <button v-if="home" type="button" class="sdl-primary mt-4 px-4 py-2.5 text-sm font-semibold" @click="$emit('navigate','team')">Open team roster</button>
+      <header v-if="!scopeOnly" class="sd-dark-region sd-navy-hero sdl-panel flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+        <div class="flex min-w-0 items-center gap-3.5">
+          <team-crest :name="controller.teams.value.find(t=>t.id===controller.teamId.value)?.name || controller.organizations.value.find(o=>o.id===controller.organizationId.value)?.name || 'Club'" size="lg"></team-crest>
+          <div class="min-w-0">
+            <p class="text-xs font-bold uppercase tracking-widest text-emerald-300">Verified workspace</p>
+            <h1 class="mt-0.5 truncate text-2xl font-black text-white">{{ controller.role.value === 'club_admin' ? 'Club Admin' : 'Team Manager' }} {{ home ? 'Dashboard' : 'Roster' }}</h1>
+            <p class="mt-0.5 text-xs text-slate-200">Scoped roster &amp; team assignments · separate from coaching, family and media permissions.</p>
+          </div>
+        </div>
+        <button v-if="home" type="button" class="sdl-primary px-4 py-2.5 text-sm font-semibold" @click="$emit('navigate','team')">Open team roster</button>
       </header>
       <div class="sdl-panel grid gap-3 p-3 sm:grid-cols-2">
         <label class="text-sm font-semibold">Club

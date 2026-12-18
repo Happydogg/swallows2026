@@ -51,7 +51,18 @@ export const AppShell = {
         <div class="sd-chrome-divider flex items-center border-b border-slate-700/70 px-1 pb-5 pt-2">
           <picture class="sd-brand-sidebar"><source media="(prefers-color-scheme: dark)" srcset="./assets/brand/horizontal-dark.svg"><img src="./assets/brand/horizontal-light.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
         </div>
-        <p class="mb-3 mt-7 px-3 text-xs font-semibold uppercase tracking-widest text-slate-500">Workspace</p>
+        <div v-if="displayOptions.length > 1" class="mt-5 px-1" role="group" aria-label="Switch workspace">
+          <p class="mb-2 px-2 text-xs font-semibold uppercase tracking-widest text-slate-500">Workspaces ({{ displayOptions.length }})</p>
+          <div class="flex flex-wrap gap-1.5">
+            <button v-for="option in displayOptions" :key="option.id" type="button"
+              @click="$emit('mode-change', option.id)" :aria-pressed="mode === option.id"
+              :class="mode === option.id ? 'border-emerald-500/50 bg-emerald-950/40 text-emerald-300' : 'border-slate-700 text-slate-300 hover:bg-slate-800'"
+              class="rounded-lg border px-2.5 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
+              {{ option.label }}
+            </button>
+          </div>
+        </div>
+        <p class="mb-3 mt-6 px-3 text-xs font-semibold uppercase tracking-widest text-slate-500">Workspace</p>
         <nav class="space-y-2" aria-label="Primary navigation">
           <button v-for="item in destinations" :key="item.id" type="button"
             @click="$emit('navigate',item.id)" :aria-current="activeTab === item.id ? 'page' : undefined"
@@ -77,10 +88,11 @@ export const AppShell = {
             </div>
           </div>
           <div class="flex shrink-0 items-center gap-2">
-            <label v-if="displayOptions.length > 1" class="text-xs text-slate-300">
+            <label v-if="displayOptions.length > 1" class="flex items-center gap-1.5 text-xs text-slate-300">
               <span class="sr-only">Workspace mode</span>
+              <span aria-hidden="true" class="hidden text-[11px] font-semibold text-slate-400 sm:inline">Role</span>
               <select :value="mode" @change="$emit('mode-change',$event.target.value)"
-                class="sd-workspace-select max-w-36 rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-xs font-semibold text-white">
+                class="sd-workspace-select min-h-11 max-w-40 rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-2 text-xs font-semibold text-white">
                 <option v-for="option in displayOptions" :key="option.id" :value="option.id">{{ option.label }}</option>
               </select>
             </label>

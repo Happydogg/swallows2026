@@ -92,7 +92,8 @@ export const GuardianInvitationCenter={
 };
  export const AccountFamilyPanel={
  name:'AccountFamilyPanel',
- props:{user:{type:Object,required:true},auth:{type:Object,default:null},players:{type:Array,default:()=>[]},links:{type:Array,default:()=>[]},loading:Boolean},
+ props:{user:{type:Object,required:true},auth:{type:Object,default:null},players:{type:Array,default:()=>[]},links:{type:Array,default:()=>[]},loading:Boolean,canSwitchFamily:Boolean},
+ emits:['switch-family'],
  setup(props){
   const relationship=p=>props.links.find(l=>l.athlete_id===p.athlete_id&&l.status==='verified')?.relationship||'Not recorded';
   const childSummary=p=>['#'+(p.jersey||'–'),p.team_name||p.position||'',relationship(p)].filter(Boolean).join(' · ');
@@ -113,7 +114,10 @@ export const GuardianInvitationCenter={
      <div class="min-w-0 flex-1"><p class="truncate font-bold">{{p.preferred_name||'Player'}}</p><p class="mt-0.5 truncate text-xs sdl-muted">{{childSummary(p)}}</p></div>
     </article>
    </div>
-   <p v-if="!loading&&!players.length" class="text-sm sdl-muted">No linked player profiles in this workspace.</p>
+   <div v-if="!loading&&!players.length" class="space-y-2">
+    <p class="text-sm sdl-muted">{{ canSwitchFamily ? 'Your verified family profiles are available in the Family workspace.' : 'No linked player profiles in this workspace.' }}</p>
+    <button v-if="canSwitchFamily" type="button" @click="$emit('switch-family')" class="sdl-secondary px-3.5 py-2 text-xs font-semibold">Switch to Family workspace</button>
+   </div>
    <p class="text-xs sdl-muted">Contact your Team Manager to add another child or request a family association correction.</p>
   </section>
   <section class="sdl-panel space-y-3 p-4 sm:p-5" aria-label="My account">
