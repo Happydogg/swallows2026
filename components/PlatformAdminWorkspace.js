@@ -133,7 +133,7 @@ export const PlatformAdminWorkspace = {
     };
   },
   template: `
-    <section class="space-y-4" aria-label="Platform Administration workspace">
+    <section class="min-w-0 max-w-full space-y-4" aria-label="Platform Administration workspace">
       <!-- Distinct Platform Administration Hero & Security Bar -->
       <header class="sd-dark-region sd-navy-hero rounded-2xl border border-slate-700/70 p-4 sm:p-6 shadow-lg">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -142,7 +142,7 @@ export const PlatformAdminWorkspace = {
             <h1 class="mt-1 text-2xl font-black tracking-tight text-white sm:text-3xl">Platform Control Center</h1>
             <p class="mt-1 text-xs sm:text-sm text-slate-300">Create clubs, appoint first administrators, inspect scoped account roles, and review platform activity. No child records, exports, or impersonation.</p>
           </div>
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 min-w-0 lg:shrink-0">
             <span v-if="controller.canSensitiveWrite.value"
               class="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-950/60 px-3 py-1.5 text-xs font-bold text-emerald-200">
               <span aria-hidden="true" class="h-2 w-2 rounded-full bg-emerald-400"></span>
@@ -404,7 +404,7 @@ export const PlatformAdminWorkspace = {
           </p>
           <div v-else-if="controller.awaitingAdminClubs.value.length" class="grid gap-2.5 sm:grid-cols-2">
             <div v-for="club in controller.awaitingAdminClubs.value" :key="club.id"
-              class="sdl-inset flex items-center justify-between gap-3 p-3.5">
+              class="sdl-inset flex flex-wrap items-center justify-between gap-3 p-3.5">
               <div class="flex min-w-0 items-center gap-3">
                 <team-crest :name="club.name" size="sm"></team-crest>
                 <div class="min-w-0">
