@@ -171,8 +171,8 @@
         <parent-home :players="familyPlayers" :loading="loading" @navigate="navigateTab" @open-profile="openFamilyPlayerProfile" @open-video="openAuthorizedPlayerVideos"></parent-home>
         <action-center class="mt-4" v-if="!authError" :items="actionCenterItems" :status="actionCenterStatus" @navigate="openActionCenter" @refresh="reviewQueue.retry"></action-center>
       </template>
-      <managed-roster v-else-if="activeTab === 'home' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :home="true"
-        @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster" @open-profile="openManagedPlayerProfile" @navigate="navigateTab"></managed-roster>
+      <managed-roster v-else-if="activeTab === 'home' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :staff-controller="managedStaffController" :home="true"
+        @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster" @open-profile="openManagedPlayerProfile" @navigate="navigateTab" @open-section="openManagedSection" @open-photos="openManagedPhotos"></managed-roster>
       <section v-else-if="activeTab === 'home'" class="rounded-2xl border border-slate-700 bg-slate-800 p-6" aria-label="Account home">
         <h1 class="text-2xl font-black">Welcome to Sideline Diary</h1>
         <p class="mt-2 text-sm text-slate-300">Your membership and permissions determine which team, family and administrative tools are available.</p>
@@ -206,10 +206,12 @@
         :mode="workspaceMode" :coach-roster="coachRosterDisplay" :family-cards="statsFamilyCards"
         :loading="loading" :enabled="submissionController.enabled" :show-synthetic="false"
         @navigate="navigateTab" @open-player="submissionController.showProfile($event)"></stats-hub>
-      <managed-roster v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController"
-        @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster" @open-profile="openManagedPlayerProfile" @navigate="navigateTab"></managed-roster>
+      <managed-roster v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :staff-controller="managedStaffController" :avatar-photos="avatarController.photos.value" :section="managedTeamSection"
+        @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster" @open-profile="openManagedPlayerProfile" @navigate="navigateTab" @open-section="openManagedSection"></managed-roster>
 
-      <guardian-invitation-center v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace && !authError && !managedRosterController.denied.value" :key="authUser.id + ':' + workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :service="guardianService"></guardian-invitation-center>
+      <staff-management-panel v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace && managedTeamSection === 'staff' && !authError && !managedRosterController.denied.value" :key="authUser.id + ':' + workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedStaffController" :scope-label="managedStaffScopeLabel"></staff-management-panel>
+
+      <guardian-invitation-center v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace && !authError && !managedRosterController.denied.value" :key="authUser.id + ':' + workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :service="guardianService" :embedded="true" :active="managedTeamSection === 'invites'" :class="managedTeamSection === 'invites' ? '' : 'hidden'" @select-team="changeManagedTeam" @open-roster="openManagedSection('roster')"></guardian-invitation-center>
 
       <staging-data-browser v-if="activeTab === 'team' && currentView === 'overview' && workspaceMode === 'family'"
         :players="visibleStagingPlayers" :mode="workspaceMode" :loading="loading || (workspaceMode === 'coach' && coachRosterLoading)"
@@ -286,7 +288,7 @@
        <club-enrollment-admin :controller="enrollmentAdminController"></club-enrollment-admin>
      </details>
     <!-- Private staging avatars: all available profiles are server-filtered. -->
-    <avatar-manager :controller="avatarController" :show-list="activeTab === 'me' && workspaceMode === 'admin'" @open-profile="openManagedPlayerProfile"></avatar-manager>
+    <avatar-manager :controller="avatarController" :show-list="activeTab === 'me' && workspaceMode === 'admin'" :collapsible="true" :default-open="photoDirectoryOpen" @open-profile="openManagedPlayerProfile"></avatar-manager>
 
     <!-- Loading Indicator -->
     <div v-if="loading" class="p-8 text-center text-slate-400 font-mono text-sm no-print">

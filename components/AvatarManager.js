@@ -5,13 +5,23 @@ export const AvatarManager = {
   emits: ['open-profile'],
   props: {
     controller: { type: Object, required: true },
-    showList: { type: Boolean, default: false }
+    showList: { type: Boolean, default: false },
+    collapsible: { type: Boolean, default: false },
+    defaultOpen: { type: Boolean, default: false }
   },
   setup(props) { return { ...props.controller }; },
   template: `
   <div class="no-print">
-    <section v-if="showList" class="sdl-panel my-4 space-y-4 p-4 sm:p-5"
+    <component :is="collapsible ? 'details' : 'section'" v-if="showList" :open="collapsible && defaultOpen ? true : undefined"
+      class="sdl-panel my-4 space-y-4 p-4 sm:p-5"
       aria-label="Authorized player directory">
+      <summary v-if="collapsible" class="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-1 font-bold">
+        <div>
+          <span class="block text-base text-white">Manage player photos</span>
+          <span class="block text-xs font-normal sdl-muted">{{ rows.length ? rows.length + ' permitted players · tap to open directory' : 'Open to load permitted player photos' }}</span>
+        </div>
+        <span class="rounded-full border border-slate-600 px-2.5 py-0.5 text-xs font-semibold text-cyan-200">{{ rows.length }}</span>
+      </summary>
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p class="text-xs font-bold uppercase tracking-wider text-sky-300">Player identity</p>
@@ -44,7 +54,7 @@ export const AvatarManager = {
           </div>
         </li>
       </ul>
-    </section>
+    </component>
 
     <div v-if="open && selectedPlayer"
       class="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/80 p-4"

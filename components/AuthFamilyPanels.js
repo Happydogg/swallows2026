@@ -9,9 +9,10 @@ export function validateInvitationList(value){
 }
 export const GuardianInvitationCenter={
  name:'GuardianInvitationCenter',
- props:{controller:{type:Object,required:true},service:{type:Object,required:true}},
+ props:{controller:{type:Object,required:true},service:{type:Object,required:true},embedded:{type:Boolean,default:false},active:{type:Boolean,default:false}},
+ emits:['select-team','open-roster'],
  setup(props){
-  const expanded=Vue.ref(''),query=Vue.ref(''),open=Vue.ref(false),selected=Vue.ref([]),form=Vue.ref(emptyForm()),invites=Vue.ref([]),cursor=Vue.ref(null),listReady=Vue.ref(false),statusByPlayer=Vue.ref({}),busy=Vue.ref(false),error=Vue.ref(''),notice=Vue.ref(''),link=Vue.ref(''),linkRecipient=Vue.ref(''),review=Vue.ref(null),confirmation=Vue.ref(null),writeUncertain=Vue.ref(false);
+  const expanded=Vue.ref(''),query=Vue.ref(''),open=Vue.ref(Boolean(props.embedded&&props.active)),selected=Vue.ref([]),form=Vue.ref(emptyForm()),invites=Vue.ref([]),cursor=Vue.ref(null),listReady=Vue.ref(false),statusByPlayer=Vue.ref({}),busy=Vue.ref(false),error=Vue.ref(''),notice=Vue.ref(''),link=Vue.ref(''),linkRecipient=Vue.ref(''),review=Vue.ref(null),confirmation=Vue.ref(null),writeUncertain=Vue.ref(false);
   let epoch=0,abort=null;
   const scope=Vue.computed(()=>{const c=props.controller,t=c.teamId.value;return ['manager','club_admin'].includes(c.role.value)&&!c.denied.value&&!c.loading.value&&!c.error.value&&uuid.test(t||'')&&c.teams.value.some(row=>row.id===t)?t:''});
   const rows=Vue.computed(()=>scope.value?props.controller.rows.value.filter(p=>uuid.test(p.id??'')&&Array.isArray(p.team_ids)&&p.team_ids.includes(scope.value)):[]);
@@ -22,7 +23,8 @@ export const GuardianInvitationCenter={
   const eligible=Vue.computed(()=>selected.value.length>0&&selected.value.length<=10&&new Set(selected.value).size===selected.value.length&&selected.value.every(id=>rows.value.some(p=>p.id===id)));
   function clearLink(){link.value='';linkRecipient.value='';}
   function clear(){epoch++;abort?.abort();abort=null;expanded.value='';query.value='';selected.value=[];form.value=emptyForm();invites.value=[];cursor.value=null;listReady.value=false;statusByPlayer.value={};busy.value=false;error.value='';notice.value='';clearLink();review.value=null;confirmation.value=null;writeUncertain.value=false;}
-  Vue.watch(scope,clear,{flush:'sync'});
+  Vue.watch(scope,next=>{clear();if(props.embedded&&props.active&&next){open.value=true;void loadList();}},{flush:'sync'});
+  Vue.watch(()=>props.active,isActive=>{if(!props.embedded)return;open.value=Boolean(isActive);if(isActive&&scope.value)void loadList();else if(!isActive)clear();},{immediate:true});
   Vue.watch(()=>rows.value.map(p=>p.id).join('|'),()=>{selected.value=selected.value.filter(id=>rows.value.some(p=>p.id===id));if(expanded.value&&!rows.value.some(p=>p.id===expanded.value)){expanded.value='';review.value=null;}},{flush:'sync'});
   Vue.onUnmounted(clear);
   async function run(work,apply,{write=false}={}){
@@ -46,11 +48,16 @@ export const GuardianInvitationCenter={
   return {expanded,query,open,selected,form,invites,cursor,listReady,statusByPlayer,busy,error,notice,link,linkRecipient,review,confirmation,writeUncertain,scope,rows,visible,checked,linked,summaryReady,eligible,states,toggle,loadList,showPlayer,issue,ask,commit,sendReview,copyLink,invitationLabel};
  },
  template:`
- <details class="sdl-panel my-4 p-4 space-y-3" aria-label="Team Settings" @toggle="toggle">
-  <summary class="min-h-11 cursor-pointer py-2 text-lg font-bold">Team Settings</summary>
+ <component :is="embedded ? 'div' : 'details'" class="sdl-panel my-4 p-4 space-y-3" aria-label="Team Settings" @toggle="embedded ? undefined : toggle($event)">
+  <summary v-if="!embedded" class="min-h-11 cursor-pointer py-2 text-lg font-bold">Team Settings</summary>
   <section v-if="open" aria-label="Player and Guardian Management" class="space-y-4">
-   <div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="text-xl font-bold">Player &amp; Guardian Management</h2><p class="text-xs sdl-muted">Exact authorized team · invitations and family links</p></div><button type="button" class="sdl-secondary px-3 py-2 text-sm" :disabled="controller.loading.value||controller.writeBusy.value||controller.denied.value||!controller.teams.value.length" @click="controller.openRegistration()">+ Add player</button></div>
-   <p v-if="!scope" class="text-sm text-amber-300">Select a specific authorized team above before managing invitations.</p>
+   <div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="text-xl font-bold">Player &amp; Guardian Management</h2><p class="text-xs sdl-muted">Exact authorized team · invitations and family links</p></div><button type="button" class="sdl-secondary px-3 py-2 text-sm" :disabled="controller.loading.value||controller.writeBusy.value||controller.denied.value||!controller.teams.value.length" @click="controller.openRegistration();$emit('open-roster')">+ Add player</button></div>
+   <div v-if="!scope" class="sdl-inset space-y-2.5 p-4">
+    <p class="text-sm text-amber-300">Select a specific authorized team above before managing invitations.</p>
+    <div v-if="controller.teams.value.length" class="flex flex-wrap gap-2">
+     <button v-for="t in controller.teams.value" :key="t.id" type="button" @click="$emit('select-team', t.id)" class="sdl-primary px-3.5 py-2 text-xs font-bold">{{ t.name }}</button>
+    </div>
+   </div>
    <template v-else>
    <p role="status" class="rounded-xl border border-amber-600/40 bg-amber-950/20 p-3 text-sm text-amber-300">Staging test only. Use synthetic accounts. Use only synthetic accounts and private invitation links.</p>
    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Guardian invitation summary">
@@ -88,7 +95,7 @@ export const GuardianInvitationCenter={
    <p v-if="busy" role="status" class="text-sm">Working securely…</p><p v-if="error" role="alert" class="text-sm text-rose-300">{{error}}</p><p v-if="notice" role="status" class="text-sm text-emerald-300">{{notice}}</p>
    </template>
   </section>
- </details>`
+ </component>`
 };
  export const AccountFamilyPanel={
  name:'AccountFamilyPanel',

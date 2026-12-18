@@ -21,6 +21,8 @@ import { useCoachMode } from '../composables/useCoachMode.js';
 import { useAuthSession } from '../composables/useAuthSession.js';
 import { useManagedRoster } from '../composables/useManagedRoster.js';
 import { ManagedRoster } from '../components/ManagedRoster.js';
+import { useManagedStaff } from '../composables/useManagedStaff.js';
+import { StaffManagementPanel } from '../components/StaffManagementPanel.js';
 import { usePlayers } from '../composables/usePlayers.js';
 import { useSessions } from '../composables/useSessions.js';
 import { useEnrollmentAdmin } from '../composables/useEnrollmentAdmin.js';
@@ -72,7 +74,7 @@ const { createApp, ref, onMounted, onUnmounted, markRaw, computed } = Vue;
 createApp({
   components: {
     PilotWorkspace, PerformanceInbox, LoginLanding, AppShell, CoachHome, ParentHome, StatsHub, AuthorizedStatsBoard, StagingDataBrowser, AvatarManager, InviteOnboarding, GuardianInvitationCenter, AccountFamilyPanel, AccountLegalPanel, AppHeader, TeamOverview, CoachTeamRoster, PlayerFormModal, PlayerProfile, PrivateMediaPanel, MediaConsentPanel, MediaPublicationPanel, ClubhouseMediaPanel, SubmissionWorkspace, ClubEnrollmentAdmin,
-    SessionFormModal, UploadVideoModal, ArAnalyzerModal, ManagedRoster, PerformanceWorkspace, ActionCenter, VideoReviewInbox, VideoLibrary, CoachBatchUpload, TeamCrest
+    SessionFormModal, UploadVideoModal, ArAnalyzerModal, ManagedRoster, StaffManagementPanel, PerformanceWorkspace, ActionCenter, VideoReviewInbox, VideoLibrary, CoachBatchUpload, TeamCrest
   },
   setup() {
     const savedLang = localStorage.getItem('swallows_lang');
@@ -155,6 +157,18 @@ createApp({
       clearProfileHistory();
       avatarManager.reset();
     }});
+    const managedTeamSection = ref('roster');
+    const photoDirectoryOpen = ref(false);
+    const managedStaff = useManagedStaff({
+      auth,
+      managedRoster,
+      onTeamUpdated: async () => { await auth.reloadMemberships(); }
+    });
+    const managedStaffScopeLabel = computed(() => {
+      const team = managedRoster.teams.value.find(t => t.id === managedRoster.teamId.value);
+      const org = managedRoster.organizations.value.find(o => o.id === managedRoster.organizationId.value);
+      return team ? `${org?.name ? org.name + ' · ' : ''}${team.name}` : (org?.name || 'Authorized club');
+    });
     const isManagedWorkspace = computed(() => ['admin','manager'].includes(workspaceMode.value));
     const coachOrganizations = computed(() => (auth.accountContext.value?.organizations || []).filter(row => row.roles.includes('coach')));
     const coachTeams = computed(() => (auth.accountContext.value?.teams || []).filter(row => row.roles.includes('coach') &&
@@ -452,6 +466,21 @@ createApp({
       }
     };
     const loadMoreManagedRoster = () => loadManagedPage(true);
+    const openManagedSection = async section => {
+      if (!isManagedWorkspace.value || !['roster', 'staff', 'invites'].includes(section)) return;
+      managedTeamSection.value = section;
+      if (activeTab.value !== 'team') navigateTab('team');
+      if (section === 'staff' && managedStaff.scopeReady.value && !managedStaff.loaded.value && !managedStaff.loading.value) {
+        void managedStaff.loadDirectory(false);
+      }
+      if (section === 'invites' && workspaceMode.value === 'admin' && !managedRoster.teamId.value && managedRoster.teams.value.length === 1) {
+        await changeManagedTeam(managedRoster.teams.value[0].id);
+      }
+    };
+    const openManagedPhotos = () => {
+      photoDirectoryOpen.value = true;
+      navigateTab('me');
+    };
     // A convenience route, never a media permission grant. The existing Worker
     // checks the signed-in identity and per-player read access independently.
     const loadAuthorizedHistory = async (id,role) => {
@@ -564,7 +593,9 @@ createApp({
       onboardingVideoResult.value=null;
       videos.reset();
       reviewQueue.reset();
-      if (keepManagedScope) managedRoster.clear(); else managedRoster.reset();
+      if (keepManagedScope) managedRoster.clear(); else { managedRoster.reset(); managedTeamSection.value = 'roster'; }
+      managedStaff.clear();
+      photoDirectoryOpen.value = false;
       if (!keepCoachScope) { coachOrganizationId.value=''; coachTeamId.value=''; }
       players.value = [];
       sessions.value = [];
@@ -653,7 +684,9 @@ createApp({
       reviewScope,reviewQueue:markRaw(reviewQueue),actionCenterItems,actionCenterStatus,openActionCenter,
       statsBoardController: markRaw(statsBoard), performancePlayers, performanceReviewTeams, refreshPerformanceHistory,
        avatarController: markRaw(avatarManager),
-      managedRosterController: markRaw(managedRoster), workspaceOptions, isManagedWorkspace,
+      managedRosterController: markRaw(managedRoster), managedStaffController: markRaw(managedStaff),
+      managedTeamSection, managedStaffScopeLabel, openManagedSection, openManagedPhotos, photoDirectoryOpen,
+      workspaceOptions, isManagedWorkspace,
       changeManagedOrganization, changeManagedTeam, retryManagedRoster, loadMoreManagedRoster,
       coachOrganizations, coachTeams, coachOrganizationId, coachTeamId, coachTeamCount,
       changeCoachOrganization, changeCoachTeam, ordinaryOrganizations, ordinaryTeams, clubhouseMediaTeams, clubhouseScopeKey,
