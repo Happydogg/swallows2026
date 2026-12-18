@@ -51,6 +51,7 @@ import { ParentHome } from '../components/ParentHome.js';
 import { StatsHub } from '../components/StatsHub.js';
 import { AuthorizedStatsBoard } from '../components/AuthorizedStatsBoard.js';
 import { useAuthorizedStatsBoard } from '../composables/useAuthorizedStatsBoard.js';
+import { useParentRecentUpdates } from '../composables/useParentRecentUpdates.js';
 import { StagingDataBrowser } from '../components/StagingDataBrowser.js';
 import { AvatarManager } from '../components/AvatarManager.js';
 import { useAvatarManager } from '../composables/useAvatarManager.js';
@@ -302,6 +303,9 @@ createApp({
       ['https://sdl-staging.pages.dev','https://sdl-ux-live.pages.dev',
         'http://127.0.0.1:5500','http://localhost:5500'].includes(window.location.origin)
     );
+    const parentRecentUpdates = useParentRecentUpdates({
+      auth, familyPlayers, workspaceMode, activeTab, mediaOriginAllowed
+    });
     const changeWorkspace = async requested => {
       if (!workspaceOptions.value.some(option => option.id === requested) || requested === workspaceMode.value || !canLeaveBatch()) return;
       clearWorkspaceState();
@@ -747,6 +751,7 @@ createApp({
       privateMedia.resetMedia();
       avatarManager.reset();
       statsBoard.reset();
+      parentRecentUpdates.reset();
       submissionWorkspace.reset();
       enrollmentAdmin.reset();
       pilotWorkspace.reset();
@@ -795,7 +800,7 @@ createApp({
     const signInAndLoad = () => auth.signIn();
     const signOutAndClear = () => {initialInvitation='';registration.reset();invitationEntryStatus.value='';return auth.signOut();};
     onMounted(() => auth.initializeAuth());
-    onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();guardianInvitation.reset();registration.reset();platformAdmin.clear();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
+    onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();guardianInvitation.reset();registration.reset();platformAdmin.clear();parentRecentUpdates.reset();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
 
     return {
       currentLang, t, saveLanguage, loading, isSaving, currentView, overviewTab, activeTab, workspaceMode, familyPlayers, visibleStagingPlayers, coachRosterDisplay, mediaOriginAllowed, statsFamilyCards: submissionWorkspace.cards, navigateTab, changeWorkspace, pendingInvitation, invitationEntryStatus, dismissInvitePrompt, onboardingVideoResult, auth02Available:AUTH02_LEGAL_READ_ACCEPTED, guardianService, registration:markRaw(registration), guardianInvitation:markRaw(guardianInvitation), searchQuery,
@@ -817,7 +822,7 @@ createApp({
       privateMediaController: markRaw(privateMedia), videoSection, videoSectionBusy, changeVideoSection, publicationPanel, isVideoLibrary, videoModeration,
       videos:markRaw(videos),videoDestinations,videoRoster,batchPage,batchAllowed,changeVideoStaff,changeVideoReview,changeVideoTeamView,
       reviewScope,reviewQueue:markRaw(reviewQueue),actionCenterItems,actionCenterStatus,openActionCenter,
-      statsBoardController: markRaw(statsBoard), performancePlayers, performanceReviewTeams, refreshPerformanceHistory,
+      statsBoardController: markRaw(statsBoard), parentRecentUpdates: markRaw(parentRecentUpdates), performancePlayers, performanceReviewTeams, refreshPerformanceHistory,
        avatarController: markRaw(avatarManager),
       managedRosterController: markRaw(managedRoster), managedStaffController: markRaw(managedStaff),
       clubAdminController: markRaw(clubAdmin), managedClubName,

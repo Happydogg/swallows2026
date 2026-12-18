@@ -139,3 +139,55 @@ test('CoachHome adapts cleanly to single-team and multi-club/multi-team scopes',
   assert.equal(focused.teamCards.value.length, 0);
   assert.equal(focused.bannerTitle.value, 'Swallows U12');
 });
+
+test('ParentHome modern Stitch layout filters children, ranks newest stats/videos, and keeps calendar & AI Coach honest', async () => {
+  const runtime = process.env.SDL004_VUE_RUNTIME;
+  if (runtime) globalThis.Vue = await import(pathToFileURL(runtime).href);
+  globalThis.window ??= { supabase: { createClient: () => ({}) } };
+  const { ParentHome } = await import('../components/ParentHome.js');
+  const { buildRecentUpdateEntries, summarizeSessionMetrics } = await import('../composables/useParentRecentUpdates.js');
+
+  assert.equal(summarizeSessionMetrics({ exit_velo: 62, throwing_velo: 74, sprint_time: 3.8 }), 'Exit velo 62 km/h · Throwing 74 km/h');
+
+  const ethan = { id: '11111111-1111-4111-8111-111111111111', preferred_name: 'Ethan Chan', jersey: '12', team_name: 'Swallows U8', position: 'P' };
+  const lucas = { id: '22222222-2222-4222-8222-222222222222', preferred_name: 'Lucas Chan', jersey: '07', team_name: 'Swallows U6', position: 'OF' };
+  const updates = [
+    ...buildRecentUpdateEntries(ethan, {
+      sessions: [{ id: 's1', session_date: '2026-12-10', exit_velo: 58 }, { id: 's2', session_date: '2026-12-18', exit_velo: 63, throwing_velo: 72 }],
+      videos: [{ id: 'v1', player_id: ethan.id, category: 'batting', status: 'approved', created_at: '2026-12-19T01:00:00Z' }]
+    }),
+    ...buildRecentUpdateEntries(lucas, {
+      sessions: [{ id: 's3', session_date: '2026-12-17', throwing_velo: 55 }],
+      videos: []
+    })
+  ].sort((a, b) => b.sortAt - a.sortAt);
+
+  assert.equal(updates.length, 3);
+  assert.equal(updates[0].kind, 'video');
+  assert.equal(updates[0].playerId, ethan.id);
+  assert.equal(updates[1].kind, 'stats');
+  assert.match(updates[1].title, /Exit velo 63 km\/h/);
+
+  const emitted = [];
+  const state = ParentHome.setup(
+    { players: [ethan, lucas], loading: false, accountEmail: 'david.chan@example.invalid', recentUpdates: updates, recentUpdatesLoading: false },
+    { emit: (evt, payload) => emitted.push([evt, payload]) }
+  );
+  assert.match(state.greetingHeading.value, /David$/);
+  assert.equal(state.visiblePlayers.value.length, 2);
+  assert.equal(state.filteredUpdates.value.length, 3);
+
+  state.selectedChildId.value = lucas.id;
+  assert.equal(state.visiblePlayers.value.length, 1);
+  assert.equal(state.filteredUpdates.value.length, 1);
+  assert.equal(state.filteredUpdates.value[0].playerId, lucas.id);
+
+  state.openUpdate(updates[0]);
+  state.openUpdate(updates[1]);
+  assert.deepEqual(emitted.map(e => [e[0], e[1].id]), [['open-video', ethan.id], ['open-profile', ethan.id]]);
+
+  // Template preserves honest states (no fake calendar events, no fake AI Coach insights, no external font CDN)
+  assert.match(ParentHome.template, /Not Set Up/);
+  assert.match(ParentHome.template, /Coming Soon/);
+  assert.doesNotMatch(ParentHome.template, /Oakwood Field|Diamond 2|fonts\.googleapis\.com/);
+});

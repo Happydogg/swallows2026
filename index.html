@@ -168,7 +168,10 @@
         :selected-organization-id="coachOrganizationId" :selected-team-id="coachTeamId"
         :loading="coachRosterLoading" :error="coachRosterError" @navigate="navigateTab" @select-team="changeCoachTeam" @open-profile="selectCoachRosterPlayer" @open-video="openAuthorizedPlayerVideos"></coach-home>
       <template v-else-if="activeTab === 'home' && workspaceMode === 'family'">
-        <parent-home :players="familyPlayers" :loading="loading" @navigate="navigateTab" @open-profile="openFamilyPlayerProfile" @open-video="openAuthorizedPlayerVideos"></parent-home>
+        <parent-home :players="familyPlayers" :loading="loading" :account-email="authUser.email || ''"
+          :recent-updates="parentRecentUpdates.items.value" :recent-updates-loading="parentRecentUpdates.loading.value"
+          :media-available="mediaOriginAllowed"
+          @navigate="navigateTab" @open-profile="openFamilyPlayerProfile" @open-video="openAuthorizedPlayerVideos"></parent-home>
         <action-center class="mt-4" v-if="!authError" :items="actionCenterItems" :status="actionCenterStatus" @navigate="openActionCenter" @refresh="reviewQueue.retry"></action-center>
       </template>
       <managed-roster v-else-if="activeTab === 'home' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :staff-controller="managedStaffController" :club-admin-controller="clubAdminController" :home="true"

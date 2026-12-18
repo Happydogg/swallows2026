@@ -43,13 +43,15 @@ export const AppShell = {
       ...(props.canCoach ? [{id:'coach',label:'Coach'}] : []),
       ...(props.canFamily ? [{id:'family',label:'Family'}] : [])
     ]);
-    return { destinations: DESTINATIONS, displayOptions };
+    const stadiumChrome = Vue.computed(() => props.mode === 'family' && props.activeTab === 'home');
+    return { destinations: DESTINATIONS, displayOptions, stadiumChrome };
   },
   template: `
     <div class="sdl-shell min-h-screen text-slate-100 md:flex md:gap-5">
       <aside class="sd-chrome sd-sidebar hidden md:sticky md:top-4 md:z-30 md:flex md:h-[calc(100vh-2rem)] md:max-h-[calc(100dvh-2rem)] md:w-48 lg:w-56 md:shrink-0 md:self-start md:flex-col md:overflow-y-auto md:overscroll-contain md:rounded-2xl md:border md:border-slate-700/70 md:bg-slate-950/95 md:p-4 no-print" aria-label="App navigation">
         <div class="sd-chrome-divider flex items-center border-b border-slate-700/70 px-1 pb-5 pt-2">
-          <picture class="sd-brand-sidebar"><source media="(prefers-color-scheme: dark)" srcset="./assets/brand/horizontal-dark.svg"><img src="./assets/brand/horizontal-light.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
+          <img v-if="stadiumChrome" src="./assets/brand/horizontal-dark.svg" alt="Sideline Diary" width="535" height="120" class="sd-brand-sidebar sd-wordmark">
+          <picture v-else class="sd-brand-sidebar"><source media="(prefers-color-scheme: dark)" srcset="./assets/brand/horizontal-dark.svg"><img src="./assets/brand/horizontal-light.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
         </div>
         <div v-if="displayOptions.length > 1" class="mt-5 px-1" role="group" aria-label="Switch workspace">
           <p class="mb-2 px-2 text-xs font-semibold uppercase tracking-widest text-slate-500">Workspaces ({{ displayOptions.length }})</p>
@@ -83,7 +85,8 @@ export const AppShell = {
         <header class="sd-chrome sd-header mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-700/70 bg-slate-950/80 px-3 py-2.5 sm:px-4 no-print">
           <div class="flex min-w-0 flex-1 items-center">
             <div class="min-w-0 w-full">
-              <picture class="sd-brand-header md:hidden"><source media="(prefers-color-scheme: dark)" srcset="./assets/brand/horizontal-dark.svg"><img src="./assets/brand/horizontal-light.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
+              <img v-if="stadiumChrome" src="./assets/brand/horizontal-dark.svg" alt="Sideline Diary" width="535" height="120" class="sd-brand-header sd-wordmark md:hidden">
+              <picture v-else class="sd-brand-header md:hidden"><source media="(prefers-color-scheme: dark)" srcset="./assets/brand/horizontal-dark.svg"><img src="./assets/brand/horizontal-light.svg" alt="Sideline Diary" width="535" height="120" class="sd-wordmark"></picture>
               <p class="text-xs font-medium text-slate-400 md:text-sm">{{ displayOptions.find(option=>option.id===mode)?.label || 'My account' }} · <span class="font-semibold text-white md:text-inherit sd-header-title">{{ destinations.find(item=>item.id===activeTab)?.text || 'Home' }}</span></p>
             </div>
           </div>

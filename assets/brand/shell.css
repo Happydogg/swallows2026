@@ -419,4 +419,161 @@
     border-color: rgba(255, 255, 255, 0.12);
     color: #f1f5f9;
   }
+
+  /* STITCH-PARENT-HOME: Stadium-night glassmorphic My Players Home (Desktop & Mobile). */
+  body.sd-app:has(.sd-parent-modern) {
+    background: radial-gradient(circle at 50% -10%, #103857 0%, #071929 52%, #05111c 100%);
+    color: #f1f5f9;
+    color-scheme: dark;
+  }
+  body.sd-app:has(.sd-parent-modern) .sd-chrome.sd-sidebar,
+  body.sd-app:has(.sd-parent-modern) .sd-chrome.sd-header,
+  body.sd-app:has(.sd-parent-modern) .sd-chrome.sd-bottom-nav {
+    background: rgba(7, 22, 36, 0.88);
+    border-color: rgba(255, 255, 255, 0.11);
+    color: #f1f5f9;
+    color-scheme: dark;
+  }
+  body.sd-app:has(.sd-parent-modern) .sd-chrome :is(.text-slate-300, .text-slate-400, .text-slate-500) { color: #94a3b8; }
+  body.sd-app:has(.sd-parent-modern) .sd-chrome .sd-header-title { color: #ffffff; }
+  body.sd-app:has(.sd-parent-modern) .sd-chrome .text-emerald-300 { color: #8ad66b; }
+  body.sd-app:has(.sd-parent-modern) .sd-chrome .sd-chrome-divider,
+  body.sd-app:has(.sd-parent-modern) .sd-chrome .border-slate-800 { border-color: rgba(255, 255, 255, 0.1); }
+  body.sd-app:has(.sd-parent-modern) .sd-chrome nav button[aria-current="page"] {
+    background: rgba(65, 139, 49, 0.2);
+    color: #8ad66b;
+    border-color: rgba(138, 214, 107, 0.28);
+    box-shadow: none;
+  }
+  body.sd-app:has(.sd-parent-modern) .sd-chrome.sd-bottom-nav button[aria-current="page"] {
+    background: rgba(65, 139, 49, 0.14);
+    color: #8ad66b;
+    border-color: transparent;
+  }
+  body.sd-app:has(.sd-parent-modern) .sd-chrome nav button:not([aria-current="page"]):hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+  }
+  body.sd-app:has(.sd-parent-modern) .sd-chrome .sd-workspace-select {
+    background: rgba(7, 22, 36, 0.9);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+  body.sd-app:has(.sd-parent-modern) .sd-chrome .rounded-full {
+    background: rgba(65, 139, 49, 0.16);
+    border-color: rgba(138, 214, 107, 0.28);
+    color: #8ad66b;
+  }
+  body.sd-app:has(.sd-parent-modern) .sd-sidebar nav button:not([aria-current]) {
+    border-color: transparent;
+    color: #cbd5e1;
+  }
+  body.sd-app:has(.sd-parent-modern) .sd-sidebar > div:last-child button {
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #cbd5e1;
+  }
+  body.sd-app:has(.sd-parent-modern) main.sd-content {
+    color: #f1f5f9;
+    color-scheme: dark;
+  }
+  body.sd-app:has(.sd-parent-modern) main.sd-content .sdl-panel {
+    background: rgba(13, 33, 51, 0.85);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #f1f5f9;
+  }
+  body.sd-app:has(.sd-parent-modern) main.sd-content .sdl-muted { color: #94a3b8; }
+  .sd-parent-modern {
+    color: #f1f5f9;
+    color-scheme: dark;
+  }
+  .sd-parent-modern .sd-ambient-layer {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .sd-parent-modern .sd-ambient-glow-1 {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(46% 44% at 12% 10%, rgba(32, 114, 173, 0.32) 0%, rgba(16, 56, 87, 0) 70%);
+    animation: sdDriftOne 18s ease-in-out infinite alternate;
+  }
+  .sd-parent-modern .sd-ambient-glow-2 {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(44% 42% at 90% 24%, rgba(65, 139, 49, 0.22) 0%, rgba(40, 108, 41, 0) 72%);
+    animation: sdDriftTwo 22s ease-in-out infinite alternate;
+  }
+  .sd-parent-modern .sd-ambient-glow-3 {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(48% 36% at 40% 94%, rgba(138, 214, 107, 0.13) 0%, rgba(7, 25, 41, 0) 70%);
+    animation: sdDriftThree 24s ease-in-out infinite alternate;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sd-parent-modern .sd-ambient-glow-1,
+    .sd-parent-modern .sd-ambient-glow-2,
+    .sd-parent-modern .sd-ambient-glow-3 { animation: none; }
+  }
+  .sd-parent-modern .sd-glass-card {
+    background: rgba(13, 33, 51, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.28);
+    color: #f1f5f9;
+  }
+  .sd-parent-modern .sd-glass-inset {
+    background: rgba(7, 22, 36, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    color: #f1f5f9;
+  }
+  .sd-parent-modern .sd-chip-bar {
+    background: rgba(7, 22, 36, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+  }
+  .sd-parent-modern .sd-chip-active {
+    background: rgba(65, 139, 49, 0.24);
+    border: 1px solid rgba(138, 214, 107, 0.48);
+    color: #ffffff;
+  }
+  .sd-parent-modern .sd-chip-idle {
+    background: transparent;
+    border: 1px solid transparent;
+    color: #cbd5e1;
+  }
+  .sd-parent-modern .sd-chip-idle:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+  }
+  .sd-parent-modern .sd-family-pill {
+    background: rgba(65, 139, 49, 0.16);
+    border: 1px solid rgba(138, 214, 107, 0.28);
+    color: #8ad66b;
+  }
+  .sd-parent-modern .sd-cta-green {
+    background: #286c29;
+    color: #ffffff;
+    border: 1px solid transparent;
+  }
+  .sd-parent-modern .sd-cta-green:not(:disabled):hover {
+    background: #317d32;
+    color: #ffffff;
+  }
+  .sd-parent-modern .sd-cta-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+  }
+  .sd-parent-modern .sd-cta-ghost:not(:disabled):hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+  }
+  .sd-parent-modern .sd-dashed-preview {
+    background: rgba(7, 22, 36, 0.72);
+    border: 1px dashed rgba(138, 214, 107, 0.36);
+  }
+  .sd-parent-modern :is(button, a):focus-visible {
+    outline: 2px solid #8ad66b;
+    outline-offset: 2px;
+  }
 }
