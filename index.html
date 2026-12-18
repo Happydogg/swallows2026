@@ -126,7 +126,7 @@
     <div v-if="!authReady" class="sd-session-check p-10 text-center text-slate-300" role="status">Checking secure session…</div>
     <section v-else-if="recoveryMode && authUser" class="sdl-panel p-5 space-y-3"><h2 class="text-xl font-bold">Set a new password</h2><form @submit.prevent="setNewPassword()" class="space-y-3"><label class="block">New password (at least 12 characters)<input v-model="loginPassword" type="password" required minlength="12" autocomplete="new-password" class="block w-full rounded-lg bg-slate-800 p-3"/></label><button type="submit" :disabled="authBusy" class="sdl-primary p-3">Update password</button><p v-if="authError" role="alert">{{authError}}</p></form><button @click="signOutAndClear" class="sdl-secondary p-3">Cancel and sign out</button></section>
     <login-landing v-else-if="!authUser" :controller="loginController" :registration="registration" @cancel-invitation="dismissInvitePrompt" :current-lang="currentLang" :invitation-status="invitationEntryStatus" @change-language="currentLang = $event; saveLanguage()"></login-landing>
-    <main v-else-if="pendingInvitation" class="sd-content max-w-2xl mx-auto">
+    <main v-else-if="pendingInvitation" class="sd-content w-full">
       <invite-onboarding :key="authUser.id" :controller="guardianInvitation" :registration="registration" :current-lang="currentLang" :account-email="authUser.email || ''" @dismiss="dismissInvitePrompt" @sign-out="signOutAndClear"></invite-onboarding>
     </main>
     <main v-else-if="!accountContext" class="sd-content max-w-lg mx-auto">
