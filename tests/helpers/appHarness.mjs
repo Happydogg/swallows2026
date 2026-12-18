@@ -83,6 +83,12 @@ export async function harness(t, initialUser = null, options = {}) {
       const fallback = name==='sdl_v5_account_context' ? fixtureContext(h)
         : name==='sdl_v5_authorized_roster' ? {version:1,role:args.p_role,rows:[],next_after:null} : [];
       return Promise.resolve(result(key, ok(h.rows[key] ?? fallback)));
+    },
+    functions: {
+      invoke(name, args) {
+        h.calls.push({ fn: name, args, userId: h.user?.id });
+        return Promise.resolve(result(name, ok(h.rows[name] ?? {})));
+      }
     }
   };
   h.emit = (event, identity) => {

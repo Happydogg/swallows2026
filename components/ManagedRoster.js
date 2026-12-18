@@ -7,12 +7,13 @@ export const ManagedRoster = {
   props: {
     controller: { type: Object, required: true },
     staffController: { type: Object, default: null },
+    clubAdminController: { type: Object, default: null },
     avatarPhotos: { type: Object, default: () => ({}) },
     home: Boolean,
     scopeOnly: Boolean,
     section: { type: String, default: 'roster' }
   },
-  emits: ['organization', 'team', 'retry', 'more', 'open-profile', 'navigate', 'open-section', 'open-photos'],
+  emits: ['organization', 'team', 'retry', 'more', 'open-profile', 'navigate', 'open-section', 'open-photos', 'invite-staff-for-team', 'refresh-context'],
   setup(props, { emit }) {
     const search = Vue.ref('');
     const managedPlayerId = Vue.ref('');
@@ -93,8 +94,16 @@ export const ManagedRoster = {
 
         <!-- Quick Operations Actions -->
         <div v-if="!controller.denied.value && controller.organizations.value.length"
-          :class="controller.role.value === 'club_admin' ? 'grid grid-cols-2 gap-2.5 sm:grid-cols-4' : 'grid grid-cols-3 gap-2.5'"
+          :class="controller.role.value === 'club_admin' ? 'grid grid-cols-2 gap-2.5 sm:grid-cols-5' : 'grid grid-cols-3 gap-2.5'"
           aria-label="Quick operations">
+          <button v-if="clubAdminController?.canCreateTeam?.value" type="button" @click="clubAdminController.openCreateTeam()"
+            class="sdl-panel flex flex-col items-start gap-2 border-emerald-500/40 p-3.5 text-left transition hover:border-emerald-400">
+            <span aria-hidden="true" class="grid h-9 w-9 place-items-center rounded-xl bg-emerald-950/70 text-base font-black text-emerald-300">+</span>
+            <div>
+              <p class="text-sm font-bold">Create team</p>
+              <p class="text-xs sdl-muted">New club team</p>
+            </div>
+          </button>
           <button type="button" @click="$emit('open-section','roster')"
             class="sdl-panel flex flex-col items-start gap-2 p-3.5 text-left transition hover:border-emerald-500/60">
             <span aria-hidden="true" class="grid h-9 w-9 place-items-center rounded-xl bg-emerald-950/60 text-base text-emerald-300">👥</span>
@@ -128,6 +137,43 @@ export const ManagedRoster = {
             </div>
           </button>
         </div>
+
+        <!-- Inline Create Team Form on Club Admin Home (available even with 0 teams) -->
+        <form v-if="clubAdminController?.createTeamOpen?.value" @submit.prevent="clubAdminController.submitCreateTeam()"
+          class="sdl-panel space-y-3 border-emerald-500/50 p-4" aria-label="Create club team">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-white">Create team</h2>
+              <p class="text-xs sdl-muted">Club: <strong>{{ activeOrg?.name || 'Authorized club' }}</strong> · Creation grants no staff roles yet.</p>
+            </div>
+            <button type="button" :disabled="clubAdminController.createTeamBusy.value"
+              @click="clubAdminController.cancelCreateTeam()" class="sdl-secondary px-3 py-1.5 text-xs font-semibold">Close</button>
+          </div>
+          <label class="block text-sm font-semibold">Team name (1–120 characters)
+            <input v-model="clubAdminController.createTeamForm.value.name" required minlength="1" maxlength="120" autocomplete="off"
+              placeholder="e.g. Swallows U14"
+              :disabled="clubAdminController.createTeamBusy.value"
+              class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm" />
+          </label>
+          <label class="block text-sm font-semibold">Reason (required, 1–500 characters)
+            <textarea v-model="clubAdminController.createTeamForm.value.reason" required minlength="1" maxlength="500" rows="2"
+              placeholder="e.g. New Spring 2027 U14 division"
+              :disabled="clubAdminController.createTeamBusy.value"
+              class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm"></textarea>
+          </label>
+          <p v-if="clubAdminController.createTeamError.value" role="alert" class="rounded-lg border border-rose-700/60 bg-rose-950/30 p-3 text-sm text-rose-200">
+            {{ clubAdminController.createTeamError.value }}
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button type="submit"
+              :disabled="clubAdminController.createTeamBusy.value || !clubAdminController.createTeamForm.value.name.trim() || !clubAdminController.createTeamForm.value.reason.trim()"
+              class="sdl-primary px-4 py-2.5 text-sm font-semibold disabled:opacity-50">
+              {{ clubAdminController.createTeamBusy.value ? 'Creating…' : 'Confirm create team' }}
+            </button>
+            <button type="button" :disabled="clubAdminController.createTeamBusy.value"
+              @click="clubAdminController.cancelCreateTeam()" class="sdl-secondary px-4 py-2.5 text-sm font-semibold">Cancel</button>
+          </div>
+        </form>
 
         <!-- Teams in Club Jump Cards -->
         <section v-if="controller.teams.value.length && !controller.denied.value" class="space-y-2.5" aria-label="Authorized teams">
@@ -232,11 +278,81 @@ export const ManagedRoster = {
               </p>
             </div>
           </div>
-          <button v-if="section === 'roster' && !controller.denied.value && controller.teams.value.length && !controller.registrationOpen.value"
-            type="button" :disabled="controller.writeBusy.value || controller.loading.value"
-            class="sdl-primary px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
-            @click="controller.openRegistration()">+ Register player</button>
+          <div class="flex flex-wrap gap-2">
+            <button v-if="clubAdminController?.canCreateTeam?.value && !clubAdminController.createTeamOpen.value"
+              type="button" :disabled="clubAdminController.createTeamBusy.value"
+              class="sdl-secondary px-3.5 py-2.5 text-sm font-semibold disabled:opacity-50"
+              @click="clubAdminController.openCreateTeam()">+ Create team</button>
+            <button v-if="section === 'roster' && !controller.denied.value && controller.teams.value.length && !controller.registrationOpen.value"
+              type="button" :disabled="controller.writeBusy.value || controller.loading.value"
+              class="sdl-primary px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
+              @click="controller.openRegistration()">+ Register player</button>
+          </div>
         </header>
+
+        <!-- Create Team Form on Team Hub (available even when club has 0 teams) -->
+        <form v-if="clubAdminController?.createTeamOpen?.value" @submit.prevent="clubAdminController.submitCreateTeam()"
+          class="sdl-panel space-y-3 border-emerald-500/50 p-4" aria-label="Create club team">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-white">Create team</h2>
+              <p class="text-xs sdl-muted">Club: <strong>{{ activeOrg?.name || 'Authorized club' }}</strong> · Server sets active status and slug. Creation grants no staff roles yet.</p>
+            </div>
+            <button type="button" :disabled="clubAdminController.createTeamBusy.value"
+              @click="clubAdminController.cancelCreateTeam()" class="sdl-secondary px-3 py-1.5 text-xs font-semibold">Close</button>
+          </div>
+          <label class="block text-sm font-semibold">Team name (1–120 characters)
+            <input v-model="clubAdminController.createTeamForm.value.name" required minlength="1" maxlength="120" autocomplete="off"
+              placeholder="e.g. Swallows U14"
+              :disabled="clubAdminController.createTeamBusy.value"
+              class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm" />
+          </label>
+          <label class="block text-sm font-semibold">Reason (required, 1–500 characters)
+            <textarea v-model="clubAdminController.createTeamForm.value.reason" required minlength="1" maxlength="500" rows="2"
+              placeholder="e.g. New Spring 2027 U14 division"
+              :disabled="clubAdminController.createTeamBusy.value"
+              class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm"></textarea>
+          </label>
+          <p v-if="clubAdminController.createTeamError.value" role="alert" class="rounded-lg border border-rose-700/60 bg-rose-950/30 p-3 text-sm text-rose-200">
+            {{ clubAdminController.createTeamError.value }}
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button type="submit"
+              :disabled="clubAdminController.createTeamBusy.value || !clubAdminController.createTeamForm.value.name.trim() || !clubAdminController.createTeamForm.value.reason.trim()"
+              class="sdl-primary px-4 py-2.5 text-sm font-semibold disabled:opacity-50">
+              {{ clubAdminController.createTeamBusy.value ? 'Creating…' : 'Confirm create team' }}
+            </button>
+            <button type="button" :disabled="clubAdminController.createTeamBusy.value"
+              @click="clubAdminController.cancelCreateTeam()" class="sdl-secondary px-4 py-2.5 text-sm font-semibold">Cancel</button>
+          </div>
+        </form>
+
+        <!-- Post-Creation Banner with Next-Step Actions & Read-Only Refresh Fallback -->
+        <div v-if="clubAdminController?.createdTeam?.value" role="status"
+          class="space-y-2.5 rounded-xl border border-emerald-600/60 bg-emerald-950/25 p-4" aria-label="Created team next steps">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                {{ clubAdminController.createdTeam.value.replayed ? 'Team already created' : 'Team created' }}
+              </p>
+              <p class="mt-0.5 text-sm font-bold text-white">{{ clubAdminController.createdTeam.value.name }}</p>
+              <p class="text-xs sdl-muted">Creation grants no staff roles yet. Assign existing club staff or invite new staff below.</p>
+            </div>
+            <button type="button" @click="clubAdminController.createdTeam.value = null"
+              class="sdl-secondary px-2.5 py-1 text-xs font-semibold">Dismiss</button>
+          </div>
+          <p v-if="clubAdminController.createdTeam.value.reconcileFailed" role="alert" class="text-xs text-amber-200">
+            The team was created, but refreshing teams did not finish. Use Refresh teams below (this will not create a duplicate team).
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button v-if="clubAdminController.createdTeam.value.reconcileFailed" type="button"
+              @click="$emit('refresh-context')" class="sdl-primary px-3.5 py-2 text-xs font-bold">Refresh teams</button>
+            <template v-else>
+              <button type="button" @click="$emit('open-section','staff')" class="sdl-primary px-3.5 py-2 text-xs font-bold">Assign existing staff</button>
+              <button type="button" @click="$emit('invite-staff-for-team', clubAdminController.createdTeam.value.id)" class="sdl-secondary px-3.5 py-2 text-xs font-bold">Invite staff</button>
+            </template>
+          </div>
+        </div>
 
         <!-- 3-Segment Team Hub Switcher -->
         <nav v-if="!controller.denied.value && controller.organizations.value.length"
@@ -290,8 +406,12 @@ export const ManagedRoster = {
 
         <!-- Inline Team Settings Drawer (sdl_v5_team_settings) -->
         <div v-if="staffController?.teamSettingsNotice?.value" role="status"
-          class="rounded-xl border border-emerald-700/60 bg-emerald-950/30 p-3 text-sm text-emerald-200">
-          {{ staffController.teamSettingsNotice.value }}
+          class="space-y-2 rounded-xl border border-emerald-700/60 bg-emerald-950/30 p-3 text-sm text-emerald-200">
+          <p>{{ staffController.teamSettingsNotice.value }}</p>
+          <div v-if="staffController.teamSettingsRefreshFailed?.value" class="space-y-2 pt-1">
+            <p role="alert" class="text-xs text-amber-200">{{ staffController.teamSettingsError.value }}</p>
+            <button type="button" @click="$emit('refresh-context')" class="sdl-secondary px-3 py-1.5 text-xs font-semibold">Refresh teams</button>
+          </div>
         </div>
         <form v-if="staffController?.teamSettingsOpen?.value" @submit.prevent="staffController.saveTeamSettings()"
           class="sdl-panel space-y-3 border-cyan-500/40 p-4" aria-label="Team settings editor">
@@ -299,7 +419,7 @@ export const ManagedRoster = {
             <div>
               <h2 class="text-base font-bold">Team settings · {{ staffController.teamSettings.value.originalName }}</h2>
               <p class="text-xs sdl-muted">
-                {{ controller.role.value === 'club_admin' ? 'Rename or archive this team. All changes are audited.' : 'Rename your assigned team. Archiving requires a Club Admin.' }}
+                {{ controller.role.value === 'club_admin' ? 'Rename or archive this team. Archiving is off by default and requires separate confirmation. All changes are audited.' : 'Rename your assigned team. Archiving requires a Club Admin.' }}
               </p>
             </div>
             <button type="button" :disabled="staffController.teamSettingsBusy.value"
@@ -310,12 +430,20 @@ export const ManagedRoster = {
               :disabled="staffController.teamSettingsBusy.value"
               class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm" />
           </label>
-          <label v-if="controller.role.value === 'club_admin'" class="flex items-center gap-2.5 text-sm font-semibold text-amber-200">
-            <input v-model="staffController.teamSettings.value.archive" type="checkbox"
-              :disabled="staffController.teamSettingsBusy.value" class="h-5 w-5 rounded" />
-            <span>Archive this team (removes from active team lists; historical records preserved)</span>
-          </label>
-          <label class="block text-sm font-semibold">Reason (required)
+          <div v-if="controller.role.value === 'club_admin'" class="space-y-2 rounded-xl border border-slate-700/80 bg-slate-950/50 p-3">
+            <label class="flex items-center gap-2.5 text-sm font-semibold text-amber-200">
+              <input v-model="staffController.teamSettings.value.archive" type="checkbox"
+                @change="!staffController.teamSettings.value.archive && (staffController.teamSettings.value.archiveConfirmed = false)"
+                :disabled="staffController.teamSettingsBusy.value" class="h-5 w-5 rounded" />
+              <span>Archive this team (removes from active team lists; historical records preserved)</span>
+            </label>
+            <label v-if="staffController.teamSettings.value.archive" class="flex items-center gap-2.5 rounded-lg border border-rose-500/50 bg-rose-950/30 p-2.5 text-xs font-semibold text-rose-200">
+              <input v-model="staffController.teamSettings.value.archiveConfirmed" type="checkbox"
+                :disabled="staffController.teamSettingsBusy.value" class="h-5 w-5 rounded" />
+              <span>I confirm archiving "{{ staffController.teamSettings.value.originalName }}" (active team assignments will no longer appear in active selectors).</span>
+            </label>
+          </div>
+          <label class="block text-sm font-semibold">Reason (required, 1–500 characters)
             <textarea v-model="staffController.teamSettings.value.reason" required minlength="1" maxlength="500" rows="2"
               placeholder="e.g. Updated division name for 2026 Fall season"
               :disabled="staffController.teamSettingsBusy.value"
@@ -326,7 +454,7 @@ export const ManagedRoster = {
           </p>
           <div class="flex flex-wrap gap-2">
             <button type="submit"
-              :disabled="staffController.teamSettingsBusy.value || !staffController.teamSettings.value.name.trim() || !staffController.teamSettings.value.reason.trim()"
+              :disabled="staffController.teamSettingsBusy.value || !staffController.teamSettings.value.name.trim() || !staffController.teamSettings.value.reason.trim() || (staffController.teamSettings.value.archive && !staffController.teamSettings.value.archiveConfirmed)"
               class="sdl-primary px-4 py-2.5 text-sm font-semibold disabled:opacity-50">
               {{ staffController.teamSettingsBusy.value ? 'Saving…' : (staffController.teamSettings.value.archive ? 'Confirm archive' : 'Save team name') }}
             </button>

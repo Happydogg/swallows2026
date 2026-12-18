@@ -41,7 +41,7 @@ export const StaffManagementPanel = {
     };
 
     Vue.watch(
-      () => [props.controller.scopeReady.value, props.controller.role.value, props.controller.organizationId.value, props.controller.teamId.value],
+      () => [props.controller.directoryReady.value, props.controller.role.value, props.controller.organizationId.value, props.controller.teamId.value],
       ([ready]) => {
         expandedId.value = '';
         search.value = '';
@@ -80,12 +80,17 @@ export const StaffManagementPanel = {
               </template>
             </p>
           </div>
-          <button type="button" :disabled="controller.loading.value || controller.writeBusy.value || !controller.scopeReady.value"
+          <button type="button" :disabled="controller.loading.value || controller.writeBusy.value || !controller.directoryReady.value"
             @click="controller.loadDirectory(false)"
             class="sdl-secondary px-3.5 py-2 text-xs font-semibold disabled:opacity-50">
             {{ controller.loading.value ? 'Refreshing…' : 'Refresh staff' }}
           </button>
         </div>
+
+        <p v-if="controller.directoryRequiresTeam.value && !controller.teamId.value"
+          class="sdl-inset p-3.5 text-sm text-amber-200">
+          Select a specific team above to load the staff directory.
+        </p>
 
         <p v-if="controller.writeNotice.value" role="status"
           class="rounded-xl border border-emerald-700/60 bg-emerald-950/30 p-3 text-sm text-emerald-200">
@@ -119,14 +124,17 @@ export const StaffManagementPanel = {
             </template>
           </p>
           <p class="text-xs text-amber-200">
-            Other independent roles (such as Family or other teams) are preserved. All changes are recorded in the club audit log.
+            Other independent roles (such as Family or other teams) are preserved. A revoked team-role pair requires administrative review before reuse. All changes are recorded in the club audit log.
           </p>
-          <label class="block text-sm font-semibold">Reason (required)
+          <label class="block text-sm font-semibold">Reason (required, 1–500 characters)
             <textarea v-model="controller.pendingChange.value.reason" required minlength="1" maxlength="500" rows="2"
               placeholder="e.g. Assigned as U12 Coach for Spring season"
               :disabled="controller.writeBusy.value"
               class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm"></textarea>
           </label>
+          <p v-if="!controller.pendingChange.value.reason.trim()" class="text-xs sdl-muted">
+            Enter a short reason above, then tap Confirm role update to save.
+          </p>
           <div class="flex flex-wrap gap-2">
             <button type="submit"
               :disabled="controller.writeBusy.value || controller.loading.value || !controller.pendingChange.value.reason.trim()"

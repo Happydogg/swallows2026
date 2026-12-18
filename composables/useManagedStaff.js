@@ -21,10 +21,11 @@ export function useManagedStaff({
   const pendingChange = Vue.ref(null);
 
   const teamSettingsOpen = Vue.ref(false);
-  const teamSettings = Vue.ref({ teamId: '', originalName: '', name: '', archive: false, reason: '' });
+  const teamSettings = Vue.ref({ teamId: '', originalName: '', name: '', archive: false, archiveConfirmed: false, reason: '' });
   const teamSettingsBusy = Vue.ref(false);
   const teamSettingsError = Vue.ref('');
   const teamSettingsNotice = Vue.ref('');
+  const teamSettingsRefreshFailed = Vue.ref(false);
 
   let generation = 0;
   let readAbort = null;
@@ -39,6 +40,12 @@ export function useManagedStaff({
     !auth.authError.value &&
     !managedRoster.denied.value &&
     (role.value === 'club_admin' || !!teamId.value)
+  );
+  const directoryRequiresTeam = Vue.computed(() =>
+    role.value === 'manager' || (role.value === 'club_admin' && (managedRoster.teams.value?.length || 0) > 20)
+  );
+  const directoryReady = Vue.computed(() =>
+    scopeReady.value && (!directoryRequiresTeam.value || !!teamId.value)
   );
 
   function clear() {
@@ -57,14 +64,15 @@ export function useManagedStaff({
     writeNotice.value = '';
     pendingChange.value = null;
     teamSettingsOpen.value = false;
-    teamSettings.value = { teamId: '', originalName: '', name: '', archive: false, reason: '' };
+    teamSettings.value = { teamId: '', originalName: '', name: '', archive: false, archiveConfirmed: false, reason: '' };
     teamSettingsBusy.value = false;
     teamSettingsError.value = '';
     teamSettingsNotice.value = '';
+    teamSettingsRefreshFailed.value = false;
   }
 
   async function loadDirectory(append = false) {
-    if (!scopeReady.value || loading.value || writeBusy.value || (append && !nextCursor.value)) return false;
+    if (!directoryReady.value || loading.value || writeBusy.value || (append && !nextCursor.value)) return false;
     if (!append) {
       readAbort?.abort(); readAbort = null;
       teams.value = [];
@@ -215,11 +223,13 @@ export function useManagedStaff({
     if (!verified) return false;
     teamSettingsError.value = '';
     teamSettingsNotice.value = '';
+    teamSettingsRefreshFailed.value = false;
     teamSettings.value = {
       teamId: verified.id,
       originalName: verified.name || '',
       name: verified.name || '',
       archive: false,
+      archiveConfirmed: false,
       reason: ''
     };
     teamSettingsOpen.value = true;
@@ -236,6 +246,11 @@ export function useManagedStaff({
   async function saveTeamSettings() {
     if (!teamSettingsOpen.value || !scopeReady.value || teamSettingsBusy.value) return false;
     const entry = { ...teamSettings.value };
+    const wantArchive = role.value === 'club_admin' && Boolean(entry.archive);
+    if (wantArchive && entry.archiveConfirmed !== true) {
+      teamSettingsError.value = 'Please confirm the archive checkbox before archiving this team.';
+      return false;
+    }
     const identity = auth.captureIdentity();
     const rev = ++generation;
     const scoped = { role: role.value, organizationId: organizationId.value };
@@ -250,23 +265,36 @@ export function useManagedStaff({
     teamSettingsBusy.value = true;
     teamSettingsError.value = '';
     teamSettingsNotice.value = '';
+    teamSettingsRefreshFailed.value = false;
     try {
       await service.updateTeamSettings({
         role: scoped.role,
         organizationId: scoped.organizationId,
         teamId: entry.teamId,
         name: entry.name,
-        archive: role.value === 'club_admin' ? Boolean(entry.archive) : false,
+        archive: wantArchive,
         reason: entry.reason
       }, { signal: controller.signal });
       if (!isCurrent()) return false;
       writeAbort = null;
       teamSettingsBusy.value = false;
       teamSettingsOpen.value = false;
-      teamSettingsNotice.value = entry.archive
+      const savedText = wantArchive
         ? `${entry.originalName || 'Team'} archived.`
         : `Team renamed to ${entry.name.trim()}.`;
-      await onTeamUpdated({ archived: Boolean(entry.archive), teamId: entry.teamId });
+      teamSettingsNotice.value = savedText;
+      let refreshed = true;
+      try {
+        const res = await onTeamUpdated({ archived: wantArchive, teamId: entry.teamId, notice: savedText });
+        if (res === false) refreshed = false;
+      } catch {
+        refreshed = false;
+      }
+      if (!refreshed && auth.authUser.value?.id && auth.authUser.value.id === identity.userId) {
+        teamSettingsNotice.value = savedText;
+        teamSettingsRefreshFailed.value = true;
+        teamSettingsError.value = 'Team settings were saved, but refreshing the workspace failed. Click Refresh teams below (this will not replay the save).';
+      }
       return true;
     } catch (cause) {
       if (!isCurrent() || cause?.name === 'AbortError') return false;
@@ -286,10 +314,10 @@ export function useManagedStaff({
   Vue.watch([role, organizationId, teamId], () => clear(), { flush: 'sync' });
 
   return {
-    role, organizationId, teamId, scopeReady,
+    role, organizationId, teamId, scopeReady, directoryRequiresTeam, directoryReady,
     teams, members, nextCursor, loaded, loading, error, denied,
     writeBusy, writeError, writeNotice, pendingChange,
-    teamSettingsOpen, teamSettings, teamSettingsBusy, teamSettingsError, teamSettingsNotice,
+    teamSettingsOpen, teamSettings, teamSettingsBusy, teamSettingsError, teamSettingsNotice, teamSettingsRefreshFailed,
     clear, loadDirectory, prepareStaffChange, cancelStaffChange, commitStaffChange,
     openTeamSettings, cancelTeamSettings, saveTeamSettings
   };

@@ -97,7 +97,9 @@ export function createManagedStaffService({ auth, client = supabaseClient } = {}
       const message = ({
         401: 'Your session must be verified again.',
         403: 'This account does not have permission for the selected scope.',
-        409: 'This assignment changed or requires administrative review. Refresh before retrying.',
+        409: contextLabel === 'team settings update'
+          ? 'An active team with this name already exists, or team settings changed. Adjust the name or refresh before retrying.'
+          : 'This assignment changed or requires administrative review. Refresh before retrying.',
         400: 'Please narrow the selected team or check the submitted details.'
       })[status] || `The ${contextLabel} could not be confirmed. Refresh before retrying.`;
       throw Object.assign(new Error(message), { status });
@@ -138,7 +140,9 @@ export function createManagedStaffService({ auth, client = supabaseClient } = {}
     if (typeof archive !== 'boolean') throw inputError('Invalid team settings request.');
     if (role === 'manager' && archive) throw scopeError();
     const teamName = safeString(name);
-    if (teamName.length < 1 || teamName.length > 120) throw inputError('Enter a team name of 1 to 120 characters.');
+    if (teamName.length < 1 || teamName.length > 120 || /[\x00-\x1f\x7f]/.test(teamName)) {
+      throw inputError('Enter a valid team name of 1 to 120 characters without control characters.');
+    }
     return rpc('sdl_v5_team_settings', {
       p_team: teamId,
       p_name: teamName,
