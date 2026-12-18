@@ -268,7 +268,7 @@ test('Vue 3 compiler and renderer preserve shell, private media, player and anal
   h.app.setAuthMethod('phone'); await Vue.nextTick();
   assert.match(flatten(host), /SMS\/WhatsApp OTP is not yet configured/);
   h.app.setAuthMethod('otp'); await Vue.nextTick();
-  assert.match(flatten(host), /One-time code verification awaits backend integration/);
+  assert.match(flatten(host), /Send email code/);
   h.app.setAuthMethod('invite'); await Vue.nextTick();
   assert.match(flatten(host), /Received a WhatsApp invitation/);
   h.app.setAuthMethod('email'); await Vue.nextTick();
