@@ -1,6 +1,7 @@
 // SDL-UX-002 / Stitch Modern: Personal-first family home. Scoped guardian players only.
 // Player cards and recent updates use authorized projections only. No fake schedules or estimated values.
 import { TeamCrest } from './TeamCrest.js';
+import { CalendarHomeWidget } from './CalendarHomeWidget.js';
 
 function playerInitials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -30,7 +31,7 @@ function timeGreeting() {
 
 export const ParentHome = {
   name: 'ParentHome',
-  components: { TeamCrest },
+  components: { TeamCrest, CalendarHomeWidget },
   props: {
     players: { type: Array, required: true },
     loading: { type: Boolean, default: false },
@@ -38,9 +39,11 @@ export const ParentHome = {
     accountEmail: { type: String, default: '' },
     recentUpdates: { type: Array, default: () => [] },
     recentUpdatesLoading: { type: Boolean, default: false },
-    mediaAvailable: { type: Boolean, default: false }
+    mediaAvailable: { type: Boolean, default: false },
+    calendarEnabled: { type: Boolean, default: false },
+    calendarController: { type: Object, default: null }
   },
-  emits: ['navigate', 'edit-photo', 'open-video', 'open-profile'],
+  emits: ['navigate', 'edit-photo', 'open-video', 'open-profile', 'open-schedule', 'refresh-permissions'],
   setup(props, { emit }) {
     const selectedChildId = Vue.ref('all');
     const failedPhotos = Vue.reactive({});
@@ -106,9 +109,15 @@ export const ParentHome = {
       if (id) failedPhotos[id] = true;
     }
 
+    const selectedCalendarTeamIds = Vue.computed(() => {
+      if (selectedChildId.value === 'all') return null;
+      const child = (props.players || []).find(p => p.id === selectedChildId.value);
+      return child?.team_id ? [child.team_id] : null;
+    });
+
     return {
       selectedChildId, failedPhotos, greetingHeading, visiblePlayers,
-      filteredUpdates, childNamesSummary, playerGridClass,
+      filteredUpdates, childNamesSummary, playerGridClass, selectedCalendarTeamIds,
       playerInitials, firstNameOf, playerMeta, openUpdate, markPhotoFailed
     };
   },
@@ -284,8 +293,15 @@ export const ParentHome = {
               </div>
             </section>
 
-            <!-- Practice & Game Calendar (Honest Not Set Up State per User Spec) -->
-            <section class="sd-glass-card rounded-2xl p-4 sm:p-5 backdrop-blur-xl space-y-3" aria-label="Practice and game calendar">
+            <!-- Practice & Game Calendar (CAL-04 when enabled; honest Not Set Up state when disabled) -->
+            <calendar-home-widget v-if="calendarEnabled && calendarController"
+              :controller="calendarController"
+              title="Practice & Game Calendar"
+              variant="family"
+              :filter-team-ids="selectedCalendarTeamIds"
+              @open-schedule="$emit('open-schedule')"
+              @refresh-permissions="$emit('refresh-permissions')"></calendar-home-widget>
+            <section v-else class="sd-glass-card rounded-2xl p-4 sm:p-5 backdrop-blur-xl space-y-3" aria-label="Practice and game calendar">
               <div class="flex items-center justify-between gap-2">
                 <h2 class="text-sm sm:text-base font-bold text-white">Practice &amp; Game Calendar</h2>
                 <span class="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">

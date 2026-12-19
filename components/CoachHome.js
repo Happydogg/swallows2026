@@ -1,10 +1,11 @@
 // SDL-UX-002: Coach-first, read-only summary of a server-scoped roster.
 // This dashboard does not invent team averages from roster rows.
 import { TeamCrest } from './TeamCrest.js';
+import { CalendarHomeWidget } from './CalendarHomeWidget.js';
 
 export const CoachHome = {
   name: 'CoachHome',
-  components: { TeamCrest },
+  components: { TeamCrest, CalendarHomeWidget },
   props: {
     roster: { type: Array, required: true },
     loading: { type: Boolean, default: false },
@@ -13,9 +14,11 @@ export const CoachHome = {
     organizations: { type: Array, default: () => [] },
     teams: { type: Array, default: () => [] },
     selectedOrganizationId: { type: String, default: '' },
-    selectedTeamId: { type: String, default: '' }
+    selectedTeamId: { type: String, default: '' },
+    calendarEnabled: { type: Boolean, default: false },
+    calendarController: { type: Object, default: null }
   },
-  emits: ['navigate', 'open-profile', 'open-video', 'select-team'],
+  emits: ['navigate', 'open-profile', 'open-video', 'select-team', 'open-schedule', 'refresh-permissions'],
   setup(props) {
     const teamCount = Vue.computed(() => props.authorizedTeamCount ?? new Set(props.roster.map(p => p.team_id).filter(Boolean)).size);
     const preview = Vue.computed(() => props.roster.slice(0, 6));
@@ -76,6 +79,14 @@ export const CoachHome = {
         </button>
       </div>
     </div>
+
+    <!-- CAL-04: Upcoming Schedule across assigned teams (max 3 events) -->
+    <calendar-home-widget v-if="calendarEnabled && calendarController"
+      :controller="calendarController"
+      :title="activeTeam ? activeTeam.name + ' Upcoming Schedule' : 'Upcoming Team Schedule'"
+      variant="coach"
+      @open-schedule="$emit('open-schedule')"
+      @refresh-permissions="$emit('refresh-permissions')"></calendar-home-widget>
 
     <!-- Circular Player Photo Strip (Photo-First Roster Preview) -->
     <div class="sdl-panel space-y-3 p-4 sm:p-5">

@@ -1,19 +1,22 @@
 // Scoped Club Admin / Team Manager roster & Team Hub. All writes require a separate server RPC.
 import { TeamCrest } from './TeamCrest.js';
+import { TeamCalendarSettings } from './TeamCalendarSettings.js';
 
 export const ManagedRoster = {
   name: 'ManagedRoster',
-  components: { TeamCrest },
+  components: { TeamCrest, TeamCalendarSettings },
   props: {
     controller: { type: Object, required: true },
     staffController: { type: Object, default: null },
     clubAdminController: { type: Object, default: null },
+    calendarEnabled: { type: Boolean, default: false },
+    calendarController: { type: Object, default: null },
     avatarPhotos: { type: Object, default: () => ({}) },
     home: Boolean,
     scopeOnly: Boolean,
     section: { type: String, default: 'roster' }
   },
-  emits: ['organization', 'team', 'retry', 'more', 'open-profile', 'navigate', 'open-section', 'open-photos', 'invite-staff-for-team', 'refresh-context'],
+  emits: ['organization', 'team', 'retry', 'more', 'open-profile', 'navigate', 'open-section', 'open-photos', 'invite-staff-for-team', 'refresh-context', 'refresh-permissions'],
   setup(props, { emit }) {
     const search = Vue.ref('');
     const managedPlayerId = Vue.ref('');
@@ -354,9 +357,10 @@ export const ManagedRoster = {
           </div>
         </div>
 
-        <!-- 3-Segment Team Hub Switcher -->
+        <!-- Team Hub Switcher (3 segments default; 4 segments with Schedule when Calendar is enabled) -->
         <nav v-if="!controller.denied.value && controller.organizations.value.length"
-          class="sdl-tabs grid grid-cols-3 gap-1 p-1" aria-label="Team workspace sections">
+          :class="calendarEnabled ? 'grid-cols-4' : 'grid-cols-3'"
+          class="sdl-tabs grid gap-1 p-1" aria-label="Team workspace sections">
           <button type="button" :aria-pressed="section === 'roster'" @click="$emit('open-section','roster')"
             class="min-h-11 rounded-lg px-2 py-2 text-xs font-bold sm:text-sm">
             Roster ({{ controller.rows.value.length }})
@@ -368,6 +372,10 @@ export const ManagedRoster = {
           <button type="button" :aria-pressed="section === 'invites'" @click="$emit('open-section','invites')"
             class="min-h-11 rounded-lg px-2 py-2 text-xs font-bold sm:text-sm">
             Invites
+          </button>
+          <button v-if="calendarEnabled" type="button" :aria-pressed="section === 'schedule'" @click="$emit('open-section','schedule')"
+            class="min-h-11 rounded-lg px-2 py-2 text-xs font-bold sm:text-sm">
+            Schedule
           </button>
         </nav>
 
@@ -413,55 +421,66 @@ export const ManagedRoster = {
             <button type="button" @click="$emit('refresh-context')" class="sdl-secondary px-3 py-1.5 text-xs font-semibold">Refresh teams</button>
           </div>
         </div>
-        <form v-if="staffController?.teamSettingsOpen?.value" @submit.prevent="staffController.saveTeamSettings()"
-          class="sdl-panel space-y-3 border-cyan-500/40 p-4" aria-label="Team settings editor">
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <h2 class="text-base font-bold">Team settings · {{ staffController.teamSettings.value.originalName }}</h2>
-              <p class="text-xs sdl-muted">
-                {{ controller.role.value === 'club_admin' ? 'Rename or archive this team. Archiving is off by default and requires separate confirmation. All changes are audited.' : 'Rename your assigned team. Archiving requires a Club Admin.' }}
-              </p>
+        <div v-if="staffController?.teamSettingsOpen?.value"
+          class="sdl-panel space-y-4 border-cyan-500/40 p-4" aria-label="Team settings editor">
+          <form @submit.prevent="staffController.saveTeamSettings()" class="space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h2 class="text-base font-bold">Team settings · {{ staffController.teamSettings.value.originalName }}</h2>
+                <p class="text-xs sdl-muted">
+                  {{ controller.role.value === 'club_admin' ? 'Rename or archive this team. Archiving is off by default and requires separate confirmation. All changes are audited.' : 'Rename your assigned team. Archiving requires a Club Admin.' }}
+                </p>
+              </div>
+              <button type="button" :disabled="staffController.teamSettingsBusy.value"
+                @click="staffController.cancelTeamSettings()" class="sdl-secondary px-3 py-1.5 text-xs font-semibold">Close</button>
             </div>
-            <button type="button" :disabled="staffController.teamSettingsBusy.value"
-              @click="staffController.cancelTeamSettings()" class="sdl-secondary px-3 py-1.5 text-xs font-semibold">Close</button>
-          </div>
-          <label class="block text-sm font-semibold">Team name
-            <input v-model="staffController.teamSettings.value.name" required minlength="1" maxlength="120"
-              :disabled="staffController.teamSettingsBusy.value"
-              class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm" />
-          </label>
-          <div v-if="controller.role.value === 'club_admin'" class="space-y-2 rounded-xl border border-slate-700/80 bg-slate-950/50 p-3">
-            <label class="flex items-center gap-2.5 text-sm font-semibold text-amber-200">
-              <input v-model="staffController.teamSettings.value.archive" type="checkbox"
-                @change="!staffController.teamSettings.value.archive && (staffController.teamSettings.value.archiveConfirmed = false)"
-                :disabled="staffController.teamSettingsBusy.value" class="h-5 w-5 rounded" />
-              <span>Archive this team (removes from active team lists; historical records preserved)</span>
+            <label class="block text-sm font-semibold">Team name
+              <input v-model="staffController.teamSettings.value.name" required minlength="1" maxlength="120"
+                :disabled="staffController.teamSettingsBusy.value"
+                class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm" />
             </label>
-            <label v-if="staffController.teamSettings.value.archive" class="flex items-center gap-2.5 rounded-lg border border-rose-500/50 bg-rose-950/30 p-2.5 text-xs font-semibold text-rose-200">
-              <input v-model="staffController.teamSettings.value.archiveConfirmed" type="checkbox"
-                :disabled="staffController.teamSettingsBusy.value" class="h-5 w-5 rounded" />
-              <span>I confirm archiving "{{ staffController.teamSettings.value.originalName }}" (active team assignments will no longer appear in active selectors).</span>
+            <div v-if="controller.role.value === 'club_admin'" class="space-y-2 rounded-xl border border-slate-700/80 bg-slate-950/50 p-3">
+              <label class="flex items-center gap-2.5 text-sm font-semibold text-amber-200">
+                <input v-model="staffController.teamSettings.value.archive" type="checkbox"
+                  @change="!staffController.teamSettings.value.archive && (staffController.teamSettings.value.archiveConfirmed = false)"
+                  :disabled="staffController.teamSettingsBusy.value" class="h-5 w-5 rounded" />
+                <span>Archive this team (removes from active team lists; historical records preserved)</span>
+              </label>
+              <label v-if="staffController.teamSettings.value.archive" class="flex items-center gap-2.5 rounded-lg border border-rose-500/50 bg-rose-950/30 p-2.5 text-xs font-semibold text-rose-200">
+                <input v-model="staffController.teamSettings.value.archiveConfirmed" type="checkbox"
+                  :disabled="staffController.teamSettingsBusy.value" class="h-5 w-5 rounded" />
+                <span>I confirm archiving "{{ staffController.teamSettings.value.originalName }}" (active team assignments will no longer appear in active selectors).</span>
+              </label>
+            </div>
+            <label class="block text-sm font-semibold">Reason (required, 1–500 characters)
+              <textarea v-model="staffController.teamSettings.value.reason" required minlength="1" maxlength="500" rows="2"
+                placeholder="e.g. Updated division name for 2026 Fall season"
+                :disabled="staffController.teamSettingsBusy.value"
+                class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm"></textarea>
             </label>
-          </div>
-          <label class="block text-sm font-semibold">Reason (required, 1–500 characters)
-            <textarea v-model="staffController.teamSettings.value.reason" required minlength="1" maxlength="500" rows="2"
-              placeholder="e.g. Updated division name for 2026 Fall season"
-              :disabled="staffController.teamSettingsBusy.value"
-              class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm"></textarea>
-          </label>
-          <p v-if="staffController.teamSettingsError.value" role="alert" class="text-sm text-rose-300">
-            {{ staffController.teamSettingsError.value }}
-          </p>
-          <div class="flex flex-wrap gap-2">
-            <button type="submit"
-              :disabled="staffController.teamSettingsBusy.value || !staffController.teamSettings.value.name.trim() || !staffController.teamSettings.value.reason.trim() || (staffController.teamSettings.value.archive && !staffController.teamSettings.value.archiveConfirmed)"
-              class="sdl-primary px-4 py-2.5 text-sm font-semibold disabled:opacity-50">
-              {{ staffController.teamSettingsBusy.value ? 'Saving…' : (staffController.teamSettings.value.archive ? 'Confirm archive' : 'Save team name') }}
-            </button>
-            <button type="button" :disabled="staffController.teamSettingsBusy.value"
-              @click="staffController.cancelTeamSettings()" class="sdl-secondary px-4 py-2.5 text-sm font-semibold">Cancel</button>
-          </div>
-        </form>
+            <p v-if="staffController.teamSettingsError.value" role="alert" class="text-sm text-rose-300">
+              {{ staffController.teamSettingsError.value }}
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <button type="submit"
+                :disabled="staffController.teamSettingsBusy.value || !staffController.teamSettings.value.name.trim() || !staffController.teamSettings.value.reason.trim() || (staffController.teamSettings.value.archive && !staffController.teamSettings.value.archiveConfirmed)"
+                class="sdl-primary px-4 py-2.5 text-sm font-semibold disabled:opacity-50">
+                {{ staffController.teamSettingsBusy.value ? 'Saving…' : (staffController.teamSettings.value.archive ? 'Confirm archive' : 'Save team name') }}
+              </button>
+              <button type="button" :disabled="staffController.teamSettingsBusy.value"
+                @click="staffController.cancelTeamSettings()" class="sdl-secondary px-4 py-2.5 text-sm font-semibold">Cancel</button>
+            </div>
+          </form>
+
+          <!-- CAL-05: Team Calendar management inside Team Settings (feature-gated) -->
+          <team-calendar-settings
+            v-if="calendarEnabled && calendarController && staffController.teamSettings.value.teamId"
+            :key="staffController.teamSettings.value.teamId"
+            :controller="calendarController"
+            :team-id="staffController.teamSettings.value.teamId"
+            :team-name="staffController.teamSettings.value.originalName"
+            @refresh-permissions="$emit('refresh-permissions')"></team-calendar-settings>
+        </div>
 
         <!-- ==================== ROSTER SECTION CONTENT ==================== -->
         <template v-if="section === 'roster'">

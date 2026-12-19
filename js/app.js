@@ -57,7 +57,9 @@ import { AvatarManager } from '../components/AvatarManager.js';
 import { useAvatarManager } from '../composables/useAvatarManager.js';
 import { publicAvatarOrFallback } from './avatarService.js';
 import { InviteOnboarding } from '../components/InviteOnboarding.js';
-import {SUPABASE_URL,SUPABASE_ANON_KEY,supabaseClient} from './config.js';
+import {SUPABASE_URL,SUPABASE_ANON_KEY,supabaseClient,CALENDAR_FEATURES_ENABLED} from './config.js';
+import {useCalendarWorkspace} from '../composables/useCalendarWorkspace.js';
+import {TeamCalendarPanel} from '../components/TeamCalendarPanel.js';
 import {createGuardianOnboardingService} from './guardianOnboardingService.js';
 import {useGuardianInvitation} from '../composables/useGuardianInvitation.js';
 import {AccountLegalPanel} from '../components/AccountLegalPanel.js';
@@ -79,7 +81,7 @@ const { createApp, ref, onMounted, onUnmounted, markRaw, computed } = Vue;
 createApp({
   components: {
     PilotWorkspace, PerformanceInbox, LoginLanding, AppShell, CoachHome, ParentHome, StatsHub, AuthorizedStatsBoard, StagingDataBrowser, AvatarManager, InviteOnboarding, GuardianInvitationCenter, AccountFamilyPanel, AccountLegalPanel, AppHeader, TeamOverview, CoachTeamRoster, PlayerFormModal, PlayerProfile, PrivateMediaPanel, MediaConsentPanel, MediaPublicationPanel, ClubhouseMediaPanel, SubmissionWorkspace, ClubEnrollmentAdmin,
-    SessionFormModal, UploadVideoModal, ArAnalyzerModal, ManagedRoster, StaffManagementPanel, StaffInvitationsPanel, PlatformAdminWorkspace, PerformanceWorkspace, ActionCenter, VideoReviewInbox, VideoLibrary, CoachBatchUpload, TeamCrest
+    SessionFormModal, UploadVideoModal, ArAnalyzerModal, ManagedRoster, StaffManagementPanel, StaffInvitationsPanel, PlatformAdminWorkspace, PerformanceWorkspace, ActionCenter, VideoReviewInbox, VideoLibrary, CoachBatchUpload, TeamCrest, TeamCalendarPanel
   },
   setup() {
     const savedLang = localStorage.getItem('swallows_lang');
@@ -183,7 +185,7 @@ createApp({
       clearWorkspaceState();
       requestedWorkspace.value = targetMode;
       activeTab.value = 'team';
-      managedTeamSection.value = ['roster', 'staff', 'invites'].includes(targetSection) ? targetSection : 'roster';
+      managedTeamSection.value = ['roster', 'staff', 'invites', 'schedule'].includes(targetSection) ? targetSection : 'roster';
       currentView.value = 'overview';
       managedRoster.initialize();
       if (targetOrgId && !managedRoster.chooseOrganization(targetOrgId)) return false;
@@ -273,6 +275,10 @@ createApp({
     const coachTeams = computed(() => (auth.accountContext.value?.teams || []).filter(row => row.roles.includes('coach') &&
       (!coachOrganizationId.value || row.organization_id === coachOrganizationId.value)));
     const coachTeamCount = computed(() => coachTeams.value.filter(row => !coachTeamId.value || row.id === coachTeamId.value).length);
+    const coachScopedTeams = computed(() => coachTeams.value.filter(row => !coachTeamId.value || row.id === coachTeamId.value));
+    const coachScopedTeamIds = computed(() => coachScopedTeams.value.map(row => row.id));
+    const guardianTeams = computed(() => (auth.accountContext.value?.teams || []).filter(row => row.roles.includes('guardian')));
+    const guardianTeamIds = computed(() => guardianTeams.value.map(row => row.id));
     const ordinaryOrganizations = computed(() => (auth.accountContext.value?.organizations || []).filter(row => row.roles.some(role => role!=='platform_admin')));
     const ordinaryTeams = computed(() => (auth.accountContext.value?.teams || []).filter(row => row.roles.some(role => role!=='platform_admin')));
     const familyPlayers = computed(() => {
@@ -305,6 +311,16 @@ createApp({
     );
     const parentRecentUpdates = useParentRecentUpdates({
       auth, familyPlayers, workspaceMode, activeTab, mediaOriginAllowed
+    });
+    const calendarWorkspace = useCalendarWorkspace({
+      auth,
+      workspaceMode,
+      activeTab,
+      familyTeamIds: guardianTeamIds,
+      coachTeamIds: coachScopedTeamIds,
+      managedRole: managedRoster.role,
+      enabled: CALENDAR_FEATURES_ENABLED,
+      onUnauthorized: () => { void auth.reloadMemberships(); }
     });
     const changeWorkspace = async requested => {
       if (!workspaceOptions.value.some(option => option.id === requested) || requested === workspaceMode.value || !canLeaveBatch()) return;
@@ -577,7 +593,7 @@ createApp({
     };
     const loadMoreManagedRoster = () => loadManagedPage(true);
     const openManagedSection = async section => {
-      if (!isManagedWorkspace.value || !['roster', 'staff', 'invites'].includes(section)) return;
+      if (!isManagedWorkspace.value || !['roster', 'staff', 'invites', 'schedule'].includes(section)) return;
       managedTeamSection.value = section;
       if (activeTab.value !== 'team') navigateTab('team');
       if (section === 'staff') {
@@ -617,6 +633,20 @@ createApp({
     const openManagedPhotos = () => {
       photoDirectoryOpen.value = true;
       navigateTab('me');
+    };
+    const openTeamSchedule = () => {
+      if (isManagedWorkspace.value) {
+        void openManagedSection('schedule');
+        return;
+      }
+      navigateTab('team');
+    };
+    const openTeamCalendarSettings = async team => {
+      if (!isManagedWorkspace.value || !team?.id) return;
+      if (managedRoster.teamId.value !== team.id && managedRoster.teams.value.some(row => row.id === team.id)) {
+        await changeManagedTeam(team.id);
+      }
+      managedStaff.openTeamSettings(team);
     };
     // A convenience route, never a media permission grant. The existing Worker
     // checks the signed-in identity and per-player read access independently.
@@ -752,6 +782,7 @@ createApp({
       avatarManager.reset();
       statsBoard.reset();
       parentRecentUpdates.reset();
+      calendarWorkspace.reset();
       submissionWorkspace.reset();
       enrollmentAdmin.reset();
       pilotWorkspace.reset();
@@ -800,7 +831,7 @@ createApp({
     const signInAndLoad = () => auth.signIn();
     const signOutAndClear = () => {initialInvitation='';registration.reset();invitationEntryStatus.value='';return auth.signOut();};
     onMounted(() => auth.initializeAuth());
-    onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();guardianInvitation.reset();registration.reset();platformAdmin.clear();parentRecentUpdates.reset();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
+    onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();guardianInvitation.reset();registration.reset();platformAdmin.clear();parentRecentUpdates.reset();calendarWorkspace.dispose();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
 
     return {
       currentLang, t, saveLanguage, loading, isSaving, currentView, overviewTab, activeTab, workspaceMode, familyPlayers, visibleStagingPlayers, coachRosterDisplay, mediaOriginAllowed, statsFamilyCards: submissionWorkspace.cards, navigateTab, changeWorkspace, pendingInvitation, invitationEntryStatus, dismissInvitePrompt, onboardingVideoResult, auth02Available:AUTH02_LEGAL_READ_ACCEPTED, guardianService, registration:markRaw(registration), guardianInvitation:markRaw(guardianInvitation), searchQuery,
@@ -823,6 +854,8 @@ createApp({
       videos:markRaw(videos),videoDestinations,videoRoster,batchPage,batchAllowed,changeVideoStaff,changeVideoReview,changeVideoTeamView,
       reviewScope,reviewQueue:markRaw(reviewQueue),actionCenterItems,actionCenterStatus,openActionCenter,
       statsBoardController: markRaw(statsBoard), parentRecentUpdates: markRaw(parentRecentUpdates), performancePlayers, performanceReviewTeams, refreshPerformanceHistory,
+      calendarEnabled: CALENDAR_FEATURES_ENABLED, calendarController: markRaw(calendarWorkspace),
+      guardianTeams, coachScopedTeams, openTeamSchedule, openTeamCalendarSettings,
        avatarController: markRaw(avatarManager),
       managedRosterController: markRaw(managedRoster), managedStaffController: markRaw(managedStaff),
       clubAdminController: markRaw(clubAdmin), managedClubName,

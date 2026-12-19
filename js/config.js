@@ -15,3 +15,6 @@ export const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABAS
 
 // Enable only after the versioned backend is deployed AND its security checks pass.
 export const SUBMISSION_FEATURES_ENABLED = false;
+
+// Keep disabled on hosted environments until SDL-004 Calendar backend readiness is confirmed.
+export const CALENDAR_FEATURES_ENABLED = false;

@@ -166,12 +166,14 @@
       <coach-home v-if="activeTab === 'home' && workspaceMode === 'coach'"
         :roster="coachRosterDisplay" :authorized-team-count="coachTeamCount" :organizations="coachOrganizations" :teams="coachTeams"
         :selected-organization-id="coachOrganizationId" :selected-team-id="coachTeamId"
-        :loading="coachRosterLoading" :error="coachRosterError" @navigate="navigateTab" @select-team="changeCoachTeam" @open-profile="selectCoachRosterPlayer" @open-video="openAuthorizedPlayerVideos"></coach-home>
+        :calendar-enabled="calendarEnabled" :calendar-controller="calendarController"
+        :loading="coachRosterLoading" :error="coachRosterError" @navigate="navigateTab" @select-team="changeCoachTeam" @open-profile="selectCoachRosterPlayer" @open-video="openAuthorizedPlayerVideos" @open-schedule="openTeamSchedule" @refresh-permissions="reloadMemberships"></coach-home>
       <template v-else-if="activeTab === 'home' && workspaceMode === 'family'">
         <parent-home :players="familyPlayers" :loading="loading" :account-email="authUser.email || ''"
           :recent-updates="parentRecentUpdates.items.value" :recent-updates-loading="parentRecentUpdates.loading.value"
           :media-available="mediaOriginAllowed"
-          @navigate="navigateTab" @open-profile="openFamilyPlayerProfile" @open-video="openAuthorizedPlayerVideos"></parent-home>
+          :calendar-enabled="calendarEnabled" :calendar-controller="calendarController"
+          @navigate="navigateTab" @open-profile="openFamilyPlayerProfile" @open-video="openAuthorizedPlayerVideos" @open-schedule="openTeamSchedule" @refresh-permissions="reloadMemberships"></parent-home>
         <action-center class="mt-4" v-if="!authError" :items="actionCenterItems" :status="actionCenterStatus" @navigate="openActionCenter" @refresh="reviewQueue.retry"></action-center>
       </template>
       <managed-roster v-else-if="activeTab === 'home' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :staff-controller="managedStaffController" :club-admin-controller="clubAdminController" :home="true"
@@ -211,8 +213,14 @@
         :mode="workspaceMode" :coach-roster="coachRosterDisplay" :family-cards="statsFamilyCards"
         :loading="loading" :enabled="submissionController.enabled" :show-synthetic="false"
         @navigate="navigateTab" @open-player="submissionController.showProfile($event)"></stats-hub>
-      <managed-roster v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :staff-controller="managedStaffController" :club-admin-controller="clubAdminController" :avatar-photos="avatarController.photos.value" :section="managedTeamSection"
-        @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster" @open-profile="openManagedPlayerProfile" @navigate="navigateTab" @open-section="openManagedSection" @invite-staff-for-team="openInviteForTeam" @refresh-context="refreshManagedContext"></managed-roster>
+      <managed-roster v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :staff-controller="managedStaffController" :club-admin-controller="clubAdminController" :calendar-enabled="calendarEnabled" :calendar-controller="calendarController" :avatar-photos="avatarController.photos.value" :section="managedTeamSection"
+        @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster" @open-profile="openManagedPlayerProfile" @navigate="navigateTab" @open-section="openManagedSection" @invite-staff-for-team="openInviteForTeam" @refresh-context="refreshManagedContext" @refresh-permissions="reloadMemberships"></managed-roster>
+
+      <team-calendar-panel v-if="calendarEnabled && activeTab === 'team' && currentView === 'overview' && isManagedWorkspace && managedTeamSection === 'schedule' && !authError && !managedRosterController.denied.value"
+        :key="authUser.id + ':cal:' + workspaceMode + ':' + managedRosterController.organizationId.value"
+        :controller="calendarController" :teams="managedRosterController.teams.value"
+        :selected-team-id="managedRosterController.teamId.value" :can-manage="true"
+        @select-team="changeManagedTeam" @open-settings="openTeamCalendarSettings" @refresh-permissions="reloadMemberships"></team-calendar-panel>
 
       <staff-management-panel v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace && managedTeamSection === 'staff' && !authError && !managedRosterController.denied.value" :key="authUser.id + ':' + workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedStaffController" :scope-label="managedStaffScopeLabel"></staff-management-panel>
 
@@ -224,6 +232,19 @@
         :players="visibleStagingPlayers" :mode="workspaceMode" :loading="loading || (workspaceMode === 'coach' && coachRosterLoading)"
         :error="workspaceMode === 'coach' ? coachRosterError : ''" :video-here="mediaOriginAllowed"
         @navigate="navigateTab" @open-profile="openFamilyPlayerProfile" @open-video="openAuthorizedPlayerVideos"></staging-data-browser>
+
+      <team-calendar-panel v-if="calendarEnabled && activeTab === 'team' && currentView === 'overview' && workspaceMode === 'family' && isVerifiedGuardian && !authError"
+        :key="authUser.id + ':cal:family'"
+        :controller="calendarController" :teams="guardianTeams"
+        :selected-team-id="calendarController.teamSelectedId.value" :can-manage="false"
+        @refresh-permissions="reloadMemberships"></team-calendar-panel>
+
+      <team-calendar-panel v-if="calendarEnabled && activeTab === 'team' && currentView === 'overview' && workspaceMode === 'coach' && isTeamCoach && !authError"
+        class="mb-4"
+        :key="authUser.id + ':cal:coach:' + coachOrganizationId + ':' + coachTeamId"
+        :controller="calendarController" :teams="coachScopedTeams"
+        :selected-team-id="coachTeamId || calendarController.teamSelectedId.value" :can-manage="false"
+        @select-team="changeCoachTeam" @refresh-permissions="reloadMemberships"></team-calendar-panel>
 
       <section v-if="workspaceMode === 'platform' && ['team', 'stats'].includes(activeTab) && currentView === 'overview'" class="sdl-panel mb-4 space-y-3 p-5" aria-label="Platform scope notice">
         <p class="text-xs font-bold uppercase tracking-wider text-emerald-300">Platform Administration Boundary</p>
