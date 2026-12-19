@@ -4,6 +4,7 @@
  */
 
 import { supabaseClient } from './config.js';
+import { fetchGuardianTeamLabels } from './guardianTeamLabels.js';
 import {
   uploadFileToR2,
   deleteFileFromR2,
@@ -39,7 +40,7 @@ export function verifiedGuardianAthleteIds(guardianLinks = []) {
     .map(link => link.athlete_id))];
 }
 
-export async function fetchVerifiedGuardianPlayers(guardianLinks = [], {signal} = {}) {
+export async function fetchVerifiedGuardianPlayers(guardianLinks = [], {signal, context} = {}) {
   const athleteIds = verifiedGuardianAthleteIds(guardianLinks);
   if (!athleteIds.length) return [];
   let request = supabaseClient
@@ -52,7 +53,7 @@ export async function fetchVerifiedGuardianPlayers(guardianLinks = [], {signal} 
   if (error) throw error;
   const allowed = new Set(athleteIds);
   // Explicit projection: discard any unexpected fields a misconfigured response may contain.
-  return (data || []).filter(p => p?.id && allowed.has(p.athlete_id)).map(p => ({
+  const players = (data || []).filter(p => p?.id && allowed.has(p.athlete_id)).map(p => ({
     id: p.id,
     athlete_id: p.athlete_id,
     preferred_name: p.preferred_name || '',
@@ -61,6 +62,14 @@ export async function fetchVerifiedGuardianPlayers(guardianLinks = [], {signal} 
     throws: p.throws || '',
     bats: p.bats || ''
   }));
+  // Keep the verified family projection available if display-only enrichment fails.
+  try {
+    const labels = await fetchGuardianTeamLabels(supabaseClient, context, players.map(p => p.id), {signal});
+    return players.map(p => labels.has(p.id) ? {...p, team_name: labels.get(p.id)} : p);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return players;
+  }
 }
 
 export async function insertPlayerRecord(payload) {
