@@ -71,9 +71,14 @@ test('explicit team preview and measurement preserve the chosen team through the
   const preview = await call(`/v2/players/${p}/baseball-profile?team_id=${t}`, {}, async (rpc,args) => {
     assert.equal(rpc,'sdl_004_pilot_team_baseball_profile');
     assert.deepEqual(args,{p_player:p,p_team:t});
-    return {value:{team_id:t,jersey:'07',jersey_requires_team_review:true}};
+    return {value:{team_id:t,jersey:'07',jersey_requires_team_review:false,club_approved:true,team_approved:false,
+      team_selection_required:false,team_profile:{assignment_id:key,jersey:'07',position:'P'}}};
   });
-  assert.equal((await preview.json()).team_id,t);
+  const profile=await preview.json();
+  assert.equal(profile.team_id,t);
+  assert.equal(profile.club_approved,true);
+  assert.equal(profile.team_approved,false);
+  assert.deepEqual(profile.team_profile,{assignment_id:key,jersey:'07',position:'P'});
   const save = await call(`/v2/players/${p}/performance`, {
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({team_id:t,protocol_id:'exit-radar-v1',value:70,unit:'mph',date:'2026-01-01',evidence:'Fixture',official:true,request_key:key})

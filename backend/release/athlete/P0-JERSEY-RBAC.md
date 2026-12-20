@@ -1,5 +1,7 @@
 # SDL-004B-FIX-01 | QA and release handoff
 
+The profile-approval limitation in this checkpoint is resolved in [FIX-02](FIX-02.md).
+
 The isolated implementation branch is `task/sdl-004b-p0-jersey-rbac`, based on source tip `06944bae596f344dcca6f430d535bce96e5039c6`. Independent QA pinned `d449d8011efe6961e4c601282d720a4d98b7c50d`. The intervening commit added a four-player staging cohort repair. This candidate retains the original SQL under [staging-only release assets](staging/20261220131013_sdl004b_legacy_player_roster.sql). It is outside the reusable migration directory and requires separate approval. [Tracking issue](https://github.com/Happydogg/swallows2026/issues/33)
 
 ## Acceptance

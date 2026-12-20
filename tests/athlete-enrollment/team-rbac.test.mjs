@@ -65,6 +65,7 @@ test('performance scope holds for coaches, managers, club admins and accounts wi
   const c=await fixture(t);
   const {as,owner}=c;
   await addTeamB(c);
+  await splitApproval(c);
   await assert.rejects(as(coach,legacy(peer,1201)),{code:'PT409'});
   await assert.rejects(as(coach,official(b,peer,1202)),{code:'42501'});
   await assert.rejects(as(parent,official(b,peer,1203)),{code:'42501'});
@@ -169,6 +170,7 @@ test('team write disable keeps record lineage, authorized history and guardian c
 
 test('migrated media workflow preserves review, team publication, downloads and sharing withdrawal',async t=>{
   const c=await fixture(t);
+  await splitApproval(c);
   await c.owner(`UPDATE public.sdl_club_enrollments SET recording_storage_authorized=true,
     recording_permission_ref='Fixture permission' WHERE id='${enrollment}';`);
   await c.grant();
@@ -185,4 +187,163 @@ test('migrated media workflow preserves review, team publication, downloads and 
   await c.withdraw();
   assert.equal(await c.canRead(video,teammate),false);
   assert.equal(await receive(c.as,parent,`SELECT public.sdl_v5_authorize_download('${video}') AS r;`),true);
+});
+
+async function splitApproval(c) {
+  await c.db.exec('RESET ROLE; ALTER TABLE public.player_team_memberships ADD UNIQUE(id);'+read('./profile-preimages.sql')+read('../../supabase/migrations/20261220164254_sdl004b_split_profile_approval.sql'));
+}
+const previewClub = (as,actor,p=peer) => receive(as,actor,`SELECT public.sdl_004_pilot_baseball_profile('${p}') AS r;`);
+const previewTeam = (as,actor,t,p=peer) =>
+  receive(as,actor,`SELECT public.sdl_004_pilot_team_baseball_profile('${p}','${t}') AS r;`);
+const sqlJSON = value => value === null ? 'NULL::jsonb' : "'"+JSON.stringify(value).replaceAll("'","''")+"'::jsonb";
+const reviewClub = (as,actor,approve,snapshot,p=peer) =>
+  as(actor,`SELECT public.sdl_v5_review_club_profile('${p}',${approve},${sqlJSON(snapshot)});`);
+const reviewTeam = (as,actor,t,approve,snapshot,p=peer) =>
+  as(actor,`SELECT public.sdl_v5_review_team_profile('${p}','${t}',${approve},${sqlJSON(snapshot)});`);
+const editTeam = (as,actor,t,jersey,position,expected) =>
+  as(actor,`SELECT public.sdl_v5_set_team_profile('${peer}','${t}','${jersey}',${position===null?'NULL':"'"+position+"'"},'${expected.jersey}',${expected.position===null?'NULL':"'"+expected.position+"'"},'Fixture review');`);
+
+test('split approval permits distinct team jerseys and positions with independent club and team invalidation',async t=>{
+  const c=await fixture(t);
+  const {as,generation}=c;
+  await addTeamB(c);
+  await splitApproval(c);
+  const ambiguous=await previewClub(as,coach);
+  assert.equal(ambiguous.team_selection_required,true);
+  assert.equal(ambiguous.jersey_requires_team_review,false);
+  assert.equal(ambiguous.team_profile,null);
+  const first=await previewTeam(as,coach,team);
+  const second=await previewTeam(as,outsider,b);
+  await editTeam(as,adminUser,team,'07','P',first.team_profile);
+  await editTeam(as,adminUser,b,'17','OF',second.team_profile);
+  const a=await previewTeam(as,coach,team);
+  const z=await previewTeam(as,outsider,b);
+  assert.deepEqual([a.jersey,a.position,z.jersey,z.position],['07','P','17','OF']);
+  await assert.rejects(reviewClub(as,adminUser,true,a.club_profile),{code:'42501'});
+  await assert.rejects(reviewTeam(as,coach,b,true,z.team_profile),{code:'42501'});
+  await assert.rejects(reviewTeam(as,parent,team,true,a.team_profile),{code:'42501'});
+  await assert.rejects(editTeam(as,coach,b,'18','1B',z.team_profile),{code:'42501'});
+  await assert.rejects(reviewTeam(as,coach,team,true,first.team_profile),{code:'PT409'});
+  await assert.rejects(editTeam(as,adminUser,team,'08','P',first.team_profile),{code:'PT409'});
+  // Legacy multi-team approval reviews club fields without signing off either team.
+  await as(coach,`SELECT public.sdl_004_pilot_approve_profile('${peer}',true);`);
+  assert.equal((await previewTeam(as,coach,team)).approved,false);
+  await reviewTeam(as,coach,team,true,a.team_profile);
+  await reviewTeam(as,outsider,b,true,z.team_profile);
+  assert.equal((await previewTeam(as,coach,team)).approved,true);
+  assert.equal((await previewTeam(as,outsider,b)).approved,true);
+
+  const g=await generation(peerEnrollment);
+  await as(teammate,`SELECT public.sdl_004_set_statistic_consent('${peerEnrollment}','${g}',true,ARRAY['broad_jump','throwing_velo','exit_velo','sprint_time'],'baseball-sessions-v5');`);
+  await receive(as,coach,official(team,peer,1400));
+  const clubhouse=(actor,t)=>as(actor,`SELECT id,jersey,position FROM public.sdl_004_clubhouse_roster('${t}') WHERE id='${peer}';`);
+  const leaderboard=(actor,t)=>as(actor,`SELECT player_id,jersey FROM public.sdl_004_clubhouse_leaderboard('${t}') WHERE player_id='${peer}';`);
+  assert.deepEqual(await clubhouse(coach,team),[{id:peer,jersey:'07',position:'P'}]);
+  assert.deepEqual(await clubhouse(outsider,b),[{id:peer,jersey:'17',position:'OF'}]);
+  assert.equal((await leaderboard(coach,team))[0].jersey,'07');
+  const sessions=(actor,t)=>as(actor,`SELECT player_id FROM public.sdl_v5_clubhouse_sessions('${t}') WHERE player_id='${peer}';`);
+  assert.ok((await sessions(coach,team)).length>0);
+  const bBefore=await leaderboard(outsider,b);
+  const bSessions=await sessions(outsider,b);
+  await editTeam(as,adminUser,team,'08','P',a.team_profile);
+  assert.equal((await previewTeam(as,coach,team)).team_approved,false);
+  assert.equal((await previewTeam(as,outsider,b)).approved,true);
+  assert.deepEqual(await clubhouse(coach,team),[]);
+  assert.deepEqual(await leaderboard(coach,team),[]);
+  assert.deepEqual(await leaderboard(outsider,b),bBefore);
+  assert.deepEqual(await sessions(coach,team),[]);
+  assert.deepEqual(await sessions(outsider,b),bSessions);
+  await editTeam(as,adminUser,team,'07','P',(await previewTeam(as,coach,team)).team_profile);
+  assert.equal((await previewTeam(as,coach,team)).team_approved,false,'Reverting a jersey cannot restore approval');
+  await reviewTeam(as,coach,team,true,(await previewTeam(as,coach,team)).team_profile);
+  await editTeam(as,adminUser,team,'07','C',(await previewTeam(as,coach,team)).team_profile);
+  assert.equal((await previewTeam(as,coach,team)).team_approved,false);
+  assert.equal((await previewTeam(as,outsider,b)).approved,true);
+
+  await as(coach,`SELECT public.sdl_v5_edit_profile('${peer}','{"preferred_name":"Revised fixture"}',${sqlJSON({preferred_name:a.preferred_name})},'Club data edit');`);
+  const changedClub=await previewTeam(as,outsider,b);
+  assert.equal(changedClub.club_approved,false);
+  assert.equal(changedClub.team_approved,true);
+  await assert.rejects(reviewClub(as,coach,true,a.club_profile),{code:'PT409'});
+  await reviewClub(as,coach,true,changedClub.club_profile);
+  assert.equal((await previewTeam(as,outsider,b)).approved,true);
+  await reviewTeam(as,outsider,b,false,null);
+  const revoked=await previewTeam(as,outsider,b);
+  assert.equal(revoked.club_approved,true);
+  assert.equal(revoked.team_approved,false);
+});
+
+test('split migration preserves authentic single- and multi-team reviews and leaves new transfers unapproved',async t=>{
+  const c=await fixture(t);
+  const {as,owner}=c;
+  await addTeamB(c);
+  const [{jersey:seed}]=await owner(`SELECT jersey FROM public.players WHERE id='${peer}';`);
+  await as(adminUser,`SELECT public.sdl_v5_set_team_jersey('${peer}','${b}','${seed}','17','Legacy same jersey');`);
+  await owner(`UPDATE public.players SET position='IF' WHERE id IN ('${peer}','${player}');`);
+  for(const p of [peer,player]) await as(coach,`SELECT public.sdl_004_pilot_approve_profile('${p}',true);`);
+  const [{n:events}]=await owner('SELECT count(*)::int AS n FROM public.sdl_pilot_events;');
+  await splitApproval(c);
+  assert.equal((await owner('SELECT count(*)::int AS n FROM public.sdl_pilot_events;'))[0].n,events);
+  assert.deepEqual(await owner(`SELECT count(*)::int AS n FROM sdl_rbac_v5.team_profile_reviews WHERE approved AND legacy_event_order IS NOT NULL;`),[{n:3}]);
+  const single=await previewTeam(as,coach,team,player);
+  assert.equal(single.approved,true);
+  await as(adminUser,`SELECT public.sdl_v5_set_team_profile('${player}','${team}','${single.jersey}','C',
+    '${single.jersey}','IF','Team position override');`);
+  await as(coach,`SELECT public.sdl_v5_edit_profile('${player}','{"position":"IF"}','{"position":"C"}','Legacy team position reset');`);
+  const legacyEdit=await previewTeam(as,coach,team,player);
+  assert.deepEqual([legacyEdit.position,legacyEdit.club_approved,legacyEdit.team_approved],['IF',true,false]);
+  assert.equal((await previewTeam(as,outsider,b)).approved,true);
+  const original=await previewTeam(as,coach,team);
+  await editTeam(as,adminUser,team,original.jersey,'P',original.team_profile);
+  const source=await previewTeam(as,coach,team);
+  await reviewTeam(as,coach,team,true,source.team_profile);
+  const destination=uuid(1450);
+  await owner(`INSERT INTO public.teams(id,organization_id,status) VALUES('${destination}','${org}','active');`);
+  const [{r:request}]=await as(adminUser,`SELECT public.sdl_v5_request_transfer('${peer}','${team}','${destination}','Fixture team transfer') AS r;`);
+  await as(adminUser,`SELECT public.sdl_v5_approve_transfer('${request}','destination',null,'Fixture team transfer');`);
+  const moved=await previewTeam(as,adminUser,destination);
+  assert.deepEqual([moved.jersey,moved.position,moved.club_approved,moved.team_approved],[source.jersey,source.position,true,false]);
+  assert.equal((await previewTeam(as,outsider,b)).approved,true);
+  const after=await previewClub(as,outsider);
+  assert.equal(after.club_approved,true);
+  assert.equal(after.approved,false);
+});
+
+test('profile write disable preserves existing review state and assignment data',async t=>{
+  const c=await fixture(t);
+  const {as,db}=c;
+  await splitApproval(c);
+  await as(coach,`SELECT public.sdl_004_pilot_approve_profile('${peer}',true);`);
+  const before=await previewTeam(as,coach,team);
+  assert.equal(before.approved,true);
+  await db.exec('RESET ROLE;'+read('../../backend/release/athlete/disable-profile-writes.sql'));
+  await assert.rejects(reviewClub(as,coach,false,null),{code:'42501'});
+  await assert.rejects(reviewTeam(as,coach,team,false,null),{code:'42501'});
+  await assert.rejects(as(coach,`SELECT public.sdl_004_pilot_approve_profile('${peer}',false);`),{code:'42501'});
+  await assert.rejects(editTeam(as,adminUser,team,'88','P',before.team_profile),{code:'42501'});
+  assert.deepEqual(await previewTeam(as,coach,team),before);
+});
+
+
+test('split migration leaves verified enrollment, athlete identity and duplicate constraints intact',async t=>{
+  const c=await fixture(t);
+  const {as,owner}=c;
+  await splitApproval(c);
+  await owner(`INSERT INTO public.organization_memberships(organization_id,user_id,role,status) VALUES
+    ('${otherOrg}','${outsider}','admin','active');`);
+  const request=`SELECT public.sdl_v5_request_additional_club('${peer}','${team}','${otherTeam}','Fixture intake') AS r;`;
+  const key=await receive(as,teammate,request);
+  await assert.rejects(as(teammate,request),{code:'PT409'});
+  const approval=`SELECT public.sdl_v5_approve_additional_club('${key}','37','Fixture additional club') AS r;`;
+  await assert.rejects(as(teammate,approval),{code:'42501'});
+  const destination=await receive(as,outsider,approval);
+  await assert.rejects(as(outsider,approval),{code:'PT409'});
+  const rows=await owner(`SELECT id,athlete_id FROM public.players WHERE id IN ('${peer}','${destination}') ORDER BY id;`);
+  assert.equal(rows.length,2);
+  assert.ok(rows.every(row=>row.athlete_id===peerAthlete));
+  assert.deepEqual(await owner(`SELECT count(*)::int AS n FROM public.sdl_club_enrollments
+    WHERE athlete_id='${peerAthlete}' AND status='active' AND ended_at IS NULL;`),[{n:2}]);
+  await assert.rejects(owner(`INSERT INTO public.players(athlete_id,organization_id,preferred_name,jersey)
+    VALUES('${peerAthlete}','${otherOrg}','Duplicate fixture','38');`),{code:'23505'});
+  assert.equal((await previewTeam(as,outsider,otherTeam,destination)).approved,false);
 });

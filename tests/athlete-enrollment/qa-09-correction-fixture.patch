@@ -1,0 +1,10 @@
+diff --git a/tests/rbac-v5-operations.test.mjs b/tests/rbac-v5-operations.test.mjs
+index f2862e5..c7750f5 100644
+--- a/tests/rbac-v5-operations.test.mjs
++++ b/tests/rbac-v5-operations.test.mjs
+@@ -53 +53 @@ test('official entry, correction and independent parent review have separate sco
+- const submit=(key,official,prior=null)=>`SELECT public.sdl_004_pilot_submit_performance('${player}','exit-radar-v1',77,CURRENT_DATE,'synthetic radar evidence','${uuid(key)}',${official},null,${prior?"'"+prior+"'":"null"}) AS receipt`;
++ const submit=(key,official,prior=null)=>official && prior ? `SELECT public.sdl_v5_correct_official('${prior}','exit-radar-v1',77,CURRENT_DATE,'synthetic radar evidence','${uuid(key)}','Fixture correction') AS receipt` : `SELECT public.sdl_004_pilot_submit_performance('${player}','exit-radar-v1',77,CURRENT_DATE,'synthetic radar evidence','${uuid(key)}',${official},null,${prior?"'"+prior+"'":"null"}) AS receipt`;
+@@ -57 +57 @@ test('official entry, correction and independent parent review have separate sco
+- await assert.rejects(as(adminUser,submit(701,true,pending.receipt.id)),{code:'22023'});
++ await assert.rejects(as(adminUser,submit(701,true,pending.receipt.id)),{code:'42501'});

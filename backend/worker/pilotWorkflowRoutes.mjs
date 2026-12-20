@@ -37,7 +37,7 @@ export async function pilotWorkflowRoute({request,url,path,contract,call,validId
    if(p){id(p[1]);if(p[2]==='baseball-profile'){
      const team=url.searchParams.get('team_id');
      const args=team===null?{p_player:p[1]}:{p_player:p[1],p_team:id(team)};
-     return send(team===null?'baseball_profile':'team_baseball_profile',args,r=>projection(r,['player_id','preferred_name','team_id','jersey','jersey_requires_team_review','position','throws','bats','approved']));
+     return send(team===null?'baseball_profile':'team_baseball_profile',args,r=>projection(r,['player_id','preferred_name','team_id','jersey','jersey_requires_team_review','position','throws','bats','approved','club_profile','team_profile','club_approved','team_approved','team_selection_required']));
     }if(p[2]==='growth')return send('growth',{p_player:p[1]},items(growthFields,200,row=>({history:row.history?.map(h=>projection(h,['revision','previous','height_cm','weight_kg','measurement_date','reason','recorded_by','recorded_role','at']))??[]})));
     if(p[2]==='performance')return send('performance',{p_player:p[1]},items(performanceFields,100,history));
     if(p[2]==='family')return send('family',{p_player:p[1]},r=>projection(r,['player_id','preferred_name','given_names','last_name','dob','parent_phone','registration_number']));
