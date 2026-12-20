@@ -520,3 +520,123 @@ test('guardian history exposes media only under existing gates and can be disabl
   assert.equal(await c.canRead(video,teammate),true);
   assert.deepEqual(await snapshot(),before);
 });
+
+test('staging media policy preserves source access on joining and respects transfer, withdrawal and unlink',async t=>{
+  const c=await fixture(t);
+  const {as,db,owner}=c;
+  await addTeamB(c);
+  await splitApproval(c);
+  await db.exec('RESET ROLE;'+read('./media-staging-preimages.sql')+
+    read('../../supabase/migrations/20261220170627_sdl004b_guardian_athlete_history.sql'));
+
+  const unrelated=uuid(1659);
+  await db.exec(`RESET ROLE; INSERT INTO auth.users(id) VALUES('${unrelated}');
+    INSERT INTO auth.sessions(id,user_id) VALUES('${unrelated}','${unrelated}');
+    INSERT INTO public.profiles(id,status) VALUES('${unrelated}','active');
+    INSERT INTO public.athlete_guardians(athlete_id,user_id,status) VALUES('${uuid(41)}','${unrelated}','verified');`);
+  const authorized = (user,kind,id,scope=null) => receive(as,user,
+    `SELECT public.sdl_v5_authorize_${kind}('${id}'${scope ? ",'"+scope+"'" : ''}) AS r;`);
+  const recordings = async playerId => {
+    const [{id,generation}]=await owner(`SELECT e.id,e.generation FROM public.sdl_club_enrollments e JOIN public.players p
+      ON e.athlete_id=p.athlete_id AND e.organization_id=p.organization_id WHERE p.id='${playerId}' AND e.status='active';`);
+    await db.exec(`RESET ROLE; UPDATE public.sdl_club_enrollments SET recording_storage_authorized=true,
+      recording_permission_ref='Synthetic media evidence' WHERE id='${id}';
+      INSERT INTO sdl_rbac_v5.staging_media_fixtures VALUES('${playerId}','${id}','${generation}','Synthetic media evidence');`);
+    return {id,generation};
+  };
+  const cleanUpload=async (someone,playerId)=>{
+    const media=await c.upload(someone,playerId);
+    await db.exec(`RESET ROLE; UPDATE public.sdl_video_submissions SET clean_start=true WHERE id='${media}';
+      UPDATE public.sdl_submission_uploads SET clean_start=true WHERE id='${media}';`);
+    return media;
+  };
+  const {id:enrollmentId,generation}=await recordings(peer);
+  const familyClip=await cleanUpload(teammate,peer);
+  const clubClip=await cleanUpload(coach,peer);
+  assert.equal(await authorized(teammate,'playback',familyClip),true);
+  assert.equal(await authorized(teammate,'playback',clubClip),true);
+  assert.equal(await authorized(unrelated,'playback',familyClip),false);
+  assert.equal(await authorized(unrelated,'shared_playback',familyClip,team),false);
+  assert.equal(await authorized(teammate,'download',familyClip),false);
+  assert.equal(await authorized(teammate,'shared_download',clubClip,b),false);
+
+  // Use an approved synthetic publication and a matching v2 consent receipt.
+  await db.exec(`RESET ROLE; UPDATE public.sdl_video_submissions SET subject_scope='single_athlete',subject_confirmed_by='${coach}',
+        subject_confirmed_at=now(),reviewed_by='${coach}',reviewed_at=now(),status='approved' WHERE id='${familyClip}';
+    WITH receipt AS (
+      INSERT INTO public.sdl_club_consents(enrollment_id,enrollment_generation,athlete_id,organization_id,guardian_id,policy_version)
+      VALUES('${enrollmentId}','${generation}','${peerAthlete}','${org}','${teammate}','sdl004-clubhouse-view-download-v2') RETURNING id
+    ) INSERT INTO public.sdl_club_consent_events(enrollment_id,consent_id,actor,action,details)
+      SELECT '${enrollmentId}',id,'${teammate}','accepted','{"view":true,"download":true,"synthetic_fixture":true}' FROM receipt;
+    INSERT INTO sdl_rbac_v5.media_team_publications(media_id,assignment_id,team_id,consent_id)
+      SELECT '${familyClip}',m.id,m.team_id,public.sdl_004_active_club_consent('${enrollmentId}','${generation}')
+      FROM public.player_team_memberships m WHERE m.player_id='${peer}' AND m.team_id IN ('${team}','${b}');`);
+  assert.equal(await authorized(teammate,'shared_playback',familyClip,team),true);
+  assert.equal(await authorized(teammate,'shared_download',familyClip,b),true);
+  assert.equal(await authorized(coach,'shared_playback',familyClip,b),false);
+  assert.equal(await authorized(teammate,'shared_playback',familyClip,otherTeam),false);
+
+  await owner(`INSERT INTO public.organization_memberships(organization_id,user_id,role,status)
+    VALUES ('${otherOrg}','${outsider}','admin','active');`);
+  const requested=await receive(as,teammate,`SELECT public.sdl_v5_request_additional_club(
+    '${peer}','${team}','${otherTeam}','Synthetic destination') AS r;`);
+  const extraPlayer=await receive(as,outsider,`SELECT public.sdl_v5_approve_additional_club('${requested}','37','Synthetic verified join') AS r;`);
+  assert.equal(await authorized(teammate,'playback',familyClip),true);
+  assert.equal(await authorized(teammate,'shared_download',familyClip,team),true);
+  await recordings(extraPlayer);
+  const extraClip=await cleanUpload(teammate,extraPlayer);
+  assert.equal(await authorized(teammate,'playback',extraClip),true);
+  assert.equal(await authorized(teammate,'shared_playback',extraClip,team),false);
+
+  const movedTeam=uuid(1660),laterClub=uuid(1661),laterTeam=uuid(1662);
+  await db.exec(`RESET ROLE; INSERT INTO public.organizations(id,status) VALUES('${laterClub}','active');
+    INSERT INTO public.teams(id,organization_id,status) VALUES('${movedTeam}','${org}','active'),('${laterTeam}','${laterClub}','active');
+    INSERT INTO public.organization_memberships(organization_id,user_id,role,status) VALUES('${laterClub}','${outsider}','admin','active');`);
+  const sameClub=await receive(as,adminUser,`SELECT public.sdl_v5_request_transfer('${peer}','${team}','${movedTeam}','Synthetic team move') AS r;`);
+  await as(adminUser,`SELECT public.sdl_v5_approve_transfer('${sameClub}','destination',null,'Synthetic team move');`);
+  assert.equal(await authorized(teammate,'playback',familyClip),true);
+  assert.equal(await authorized(teammate,'shared_playback',familyClip,team),false);
+  assert.equal(await authorized(teammate,'shared_playback',familyClip,movedTeam),false);
+  assert.equal(await authorized(teammate,'shared_download',familyClip,b),true);
+
+  await as(teammate,`SELECT public.sdl_004_club_consent('${enrollmentId}','${generation}',false,null);`);
+  assert.equal(await authorized(teammate,'shared_download',familyClip,b),false);
+  assert.equal(await authorized(teammate,'playback',familyClip),true);
+  assert.equal(await authorized(teammate,'playback',clubClip),true);
+
+  const cross=await receive(as,adminUser,`SELECT public.sdl_v5_request_transfer('${peer}','${movedTeam}','${laterTeam}','Synthetic club move') AS r;`);
+  await as(teammate,`SELECT public.sdl_v5_approve_transfer('${cross}','guardian','39','Synthetic club move');`);
+  assert.equal(await receive(as,outsider,`SELECT public.sdl_v5_approve_transfer('${cross}','destination','39','Synthetic club move') AS r;`),true);
+  assert.equal(await authorized(teammate,'playback',familyClip),false);
+  assert.equal(await authorized(teammate,'playback',clubClip),false);
+  assert.equal(await authorized(teammate,'playback',extraClip),true);
+  assert.deepEqual((await history(c,teammate,{types:['video']})).items.map(x=>x.id),[extraClip]);
+
+  const certified=uuid(1663);
+  await db.exec(`RESET ROLE; SELECT sdl_rbac_v5.set_platform_grant('${outsider}',true,'Synthetic grant');
+    SELECT set_config('test.aal','aal2',false);
+    INSERT INTO sdl_rbac_v5.verified_cases(id,action,target_id,scope_id,expires_at)
+    VALUES('${certified}','guardian_unlink','${teammate}','${peerAthlete}',now()+interval '1 hour');`);
+  await as(outsider,`SELECT public.sdl_v5_unlink_guardian('${certified}','${peerAthlete}','${teammate}','Synthetic unlink');`);
+  assert.equal(await authorized(teammate,'playback',extraClip),false);
+  await assert.rejects(history(c,teammate,{types:['video']}),{code:'42501'});
+});
+
+test('legacy biomechanics rows with linked or ambiguous provenance remain outside guardian video history',async t=>{
+  const c=await fixture(t);
+  const {as,db}=c;
+  await splitApproval(c);
+  await db.exec('RESET ROLE;'+read('./media-staging-preimages.sql')+
+    read('../../supabase/migrations/20261220170627_sdl004b_guardian_athlete_history.sql'));
+  const linked=uuid(1670),unresolved=uuid(1671),unresolvedPlayer=uuid(1672);
+  await db.exec(`RESET ROLE; INSERT INTO public.players(id,organization_id) VALUES('${unresolvedPlayer}','${org}');
+    INSERT INTO public.drill_videos(id,player_id,video_url,r2_video_key) VALUES
+      ('${linked}','${peer}','https://legacy.invalid/linked','synthetic-linked'),
+      ('${unresolved}','${unresolvedPlayer}','https://legacy.invalid/unresolved','synthetic-unresolved');`);
+  await assert.rejects(as(teammate,'SELECT * FROM public.drill_videos;'),{code:'42501'});
+  assert.deepEqual((await history(c,teammate,{types:['video']})).items,[]);
+  for(const id of [linked,unresolved]){
+    assert.equal(await receive(as,teammate,`SELECT public.sdl_v5_authorize_playback('${id}') AS r;`),false);
+    assert.equal(await receive(as,teammate,`SELECT public.sdl_v5_authorize_download('${id}') AS r;`),false);
+  }
+});

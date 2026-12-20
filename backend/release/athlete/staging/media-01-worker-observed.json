@@ -1,0 +1,98 @@
+{
+  "confirmed": true,
+  "accountId": "702be60427145f59fa040e5250602bd7",
+  "name": "sdl-r2-staging-gate",
+  "versionId": "f4784d08-9a5d-45b4-9991-07488208e3e8",
+  "compatibilityDate": "2026-11-16",
+  "otherSettingsReviewed": true,
+  "env": {
+    "MEDIA_ARCHIVE_ENABLED": {
+      "type": "json",
+      "value": "true"
+    },
+    "MEDIA_BUCKET": {
+      "type": "r2",
+      "name": "sdl-media-staging"
+    },
+    "MEDIA_CONSENT_ENABLED": {
+      "type": "json",
+      "value": "true"
+    },
+    "MEDIA_DOWNLOAD_ENABLED": {
+      "type": "json",
+      "value": "true"
+    },
+    "MEDIA_PLAYBACK_ENABLED": {
+      "type": "json",
+      "value": "true"
+    },
+    "MEDIA_PUBLICATION_ENABLED": {
+      "type": "json",
+      "value": "true"
+    },
+    "MEDIA_REVIEW_ENABLED": {
+      "type": "json",
+      "value": "true"
+    },
+    "MEDIA_UPLOAD_ENABLED": {
+      "type": "json",
+      "value": "true"
+    },
+    "SUBMISSIONS_ENABLED": {
+      "type": "json",
+      "value": "false"
+    },
+    "SUPABASE_PUBLISHABLE_KEY": {
+      "type": "secret"
+    },
+    "SUPABASE_SECRET_KEY": {
+      "type": "secret"
+    },
+    "SUPABASE_URL": {
+      "type": "json",
+      "value": "https://wvurolqbjhuckkkjiiiv.supabase.co"
+    }
+  },
+  "observability": {
+    "enabled": true,
+    "headSamplingRate": 1,
+    "redactQueryString": false,
+    "logs": {
+      "enabled": true,
+      "headSamplingRate": 1,
+      "persist": true,
+      "invocationLogs": true
+    },
+    "traces": {
+      "enabled": false,
+      "persist": true,
+      "headSamplingRate": 1
+    }
+  },
+  "observedAtUtc": "2026-12-20T22:49:05.600Z",
+  "sourceAnnotation": "4590f86c458cacc461f45a8e62aeeda470e8646e",
+  "deployedVersionNumber": 23,
+  "approvedReference": "0120c6b74b048478e52e83c39bef011dcd2d02b3",
+  "workerSettings": {
+    "workersDev": true,
+    "previewUrls": false,
+    "compatibilityFlags": [],
+    "logpush": false,
+    "tailConsumers": [],
+    "tags": [],
+    "usageModel": "standard",
+    "placement": null,
+    "limits": null
+  },
+  "routeHandling": "preserve-unmanaged",
+  "unmanagedRoutesReviewed": true,
+  "observedSchedules": [
+    "*/5 * * * *"
+  ],
+  "rollback": {
+    "deploymentId": "da144581-b05c-4be0-94fb-b896eecdef79",
+    "versionId": "f4784d08-9a5d-45b4-9991-07488208e3e8",
+    "percentage": 100,
+    "createdOn": "2026-11-27T14:47:24.491037Z"
+  }
+}
