@@ -61,3 +61,7 @@ The QA-01 corrections revise the pending SDL-004B identity and jersey migration 
 In Managed Roster, use the selected team and existing roster permissions for jersey edits and assignment. Pass the exact effective jersey string in `p_expected` when editing, or null with the chosen jersey for a new assignment. Refresh the selected roster on conflict and let staff enter another jersey. Registration now presents SQLSTATE 23505 as an actionable team jersey conflict. Keep identity and deduplication keyed by player and team IDs.
 
 Integrate guardian request and revocation, and destination Club Admin review and acceptance, through the authenticated RPCs above. Hand off the opaque request UUID privately. Verify source rights, target scope, expiry, independent approval and fresh destination consent on the server. Keep legacy CSV disabled. Use the server-provided team-review flag in the Clubhouse view. Before enabling approval for athletes with different numbers on different teams, confirm how team-scoped approval should work with the owner. The existing club-wide signoff stays unavailable in that case.
+
+## Current integration and release
+
+Use the [Gemini backend contract v1](GEMINI-CONTRACT-V1.md) for the full candidate, including split profile approval and consolidated Family history. The [coordinated staging runbook](STAGING-BUNDLE.md) supersedes the earlier checkpoint's migration sequence.

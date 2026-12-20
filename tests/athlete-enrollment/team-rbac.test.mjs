@@ -347,3 +347,176 @@ test('split migration leaves verified enrollment, athlete identity and duplicate
     VALUES('${peerAthlete}','${otherOrg}','Duplicate fixture','38');`),{code:'23505'});
   assert.equal((await previewTeam(as,outsider,otherTeam,destination)).approved,false);
 });
+
+async function historyFixture(t) {
+  const c=await fixture(t);
+  await addTeamB(c);
+  await splitApproval(c);
+  await c.db.exec('RESET ROLE;'+read('./history-media-preimages.sql')+
+    read('../../supabase/migrations/20261220170627_sdl004b_guardian_athlete_history.sql'));
+  return c;
+}
+const history = (c,user,{athlete=peerAthlete,club=null,team=null,from=null,to=null,types=null,cursor=null,limit=30}={}) => {
+  const id=value=>value===null?'NULL':`'${value}'`;
+  const kinds=types===null?'NULL':`ARRAY[${types.map(id).join(',')}]::text[]`;
+  return receive(c.as,user,`SELECT public.sdl_v5_guardian_athlete_history(
+    '${athlete}',${id(club)},${id(team)},${id(from)},${id(to)},${kinds},${sqlJSON(cursor)},${limit}) AS r;`);
+};
+const athletes = (c,user) => receive(c.as,user,'SELECT public.sdl_v5_guardian_athletes() AS r;');
+
+test('guardian history consolidates concurrent teams and clubs and pages original records without duplicates',async t=>{
+  const c=await historyFixture(t);
+  const {as,owner}=c;
+  const [{today}]=await owner('SELECT CURRENT_DATE::text AS today;');
+  const source=await receive(as,coach,official(team,peer,1600));
+  const otherSource=await receive(as,outsider,official(b,peer,1601));
+  const submitted=await receive(as,teammate,official(b,peer,1602,false));
+  await editTeam(as,adminUser,b,'17','OF',{jersey:'17',position:null});
+  await as(teammate,`SELECT public.sdl_004_pilot_save_growth('${peer}',CURRENT_DATE,151,40);`);
+  await owner(`INSERT INTO public.sessions(id,player_id,session_date,exit_velo,attack_angle)
+    VALUES('${uuid(1603)}','${peer}','2025-02-12',62,8);`);
+  await owner(`INSERT INTO public.organization_memberships(organization_id,user_id,role,status)
+    VALUES ('${otherOrg}','${outsider}','admin','active');`);
+  const [{id:request}]=await as(teammate,`SELECT public.sdl_v5_request_additional_club('${peer}','${team}','${otherTeam}','Fixture destination') AS id;`);
+  const [{id:destination}]=await as(outsider,`SELECT public.sdl_v5_approve_additional_club('${request}','17','Verified fixture') AS id;`);
+  const dest=await receive(as,outsider,official(otherTeam,destination,1604));
+  assert.deepEqual((await athletes(c,teammate)).items.map(x=>x.athlete_id),[peerAthlete]);
+
+  const all=await history(c,teammate);
+  assert.equal(all.next_cursor,null);
+  assert.equal(all.items.filter(x=>x.kind==='enrollment'&&x.data.status==='active').length,2);
+  assert.equal(all.items.filter(x=>x.kind==='membership'&&x.data.status==='active').length,3);
+  assert.deepEqual(all.items.filter(x=>x.kind==='official').map(x=>[x.data.submission_id,x.player_id,x.team_id,x.data.status]).sort(),
+    [[source.id,peer,team,'official'],[otherSource.id,peer,b,'official'],[dest.id,destination,otherTeam,'official']].sort());
+  assert.equal(all.items.find(x=>x.id===submitted.id).data.status,'pending');
+  assert.equal(all.items.find(x=>x.kind==='growth').data.height_cm,151);
+  const old=all.items.find(x=>x.id===uuid(1603));
+  assert.deepEqual([old.kind,old.team_id,old.season_id,old.data.metrics],['measurement',null,null,{attack_angle:8,exit_velo:62}]);
+  assert.deepEqual(all.items.filter(x=>x.kind==='measurement').map(x=>x.id),[old.id]);
+  assert.equal(all.items.find(x=>x.kind==='membership'&&x.team_id===b).data.position,'OF');
+  const pages=[];
+  let cursor=null;
+  do {
+    const page=await history(c,teammate,{cursor,limit:2});
+    pages.push(...page.items);
+    assert.ok(pages.length<=all.items.length);
+    cursor=page.next_cursor;
+  } while(cursor);
+  assert.deepEqual(pages,all.items);
+  assert.equal(new Set(pages.map(x=>x.kind+':'+x.id)).size,pages.length);
+  assert.deepEqual(pages.map(x=>x.date),pages.map(x=>x.date).sort().reverse());
+  const first=await history(c,teammate,{limit:1});
+  await assert.rejects(history(c,teammate,{cursor:first.next_cursor,team:b}),{code:'22023'});
+  await assert.rejects(history(c,teammate,{from:today,to:'2025-02-12'}),{code:'22023'});
+  await assert.rejects(history(c,teammate,{limit:51}),{code:'22023'});
+  const scoped=await history(c,teammate,{club:org,team:b,from:today,to:today,types:['parent','official']});
+  assert.deepEqual(scoped.items.map(x=>[x.kind,x.team_id,x.organization_id]),[['parent',b,org],['official',b,org]]);
+  assert.deepEqual((await history(c,teammate,{from:old.date,to:old.date,types:['measurement']})).items,[old]);
+  assert.deepEqual((await history(c,teammate,{club:otherOrg,types:['official']})).items.map(x=>x.data.submission_id),[dest.id]);
+
+  const replacement=await receive(as,outsider,correction(otherSource.id,1605));
+  const corrected=await history(c,teammate,{team:b,types:['official','measurement']});
+  assert.deepEqual(corrected.items.map(x=>[x.data.submission_id,x.data.status,x.data.value]).sort(),
+    [[otherSource.id,'superseded',null],[replacement.id,'official',79]].sort());
+});
+
+test('guardian history preserves historical transfer and legacy records while enforcing restrictions and unlink', async t=>{
+  const c=await historyFixture(t);
+  const {as,owner}=c;
+  const athlete=uuid(41), transferClub=uuid(1624), transferTeam=uuid(1625);
+  const source=await receive(as,coach,official(team,player,1620));
+  await owner(`INSERT INTO public.sessions(id,player_id,session_date,weight_kg,broad_jump)
+    VALUES('${uuid(1621)}','${player}','2024-03-08',42,112);`);
+  await c.db.exec(`RESET ROLE; INSERT INTO public.organizations(id,status) VALUES('${transferClub}','active');
+    INSERT INTO public.teams(id,organization_id,status) VALUES('${transferTeam}','${transferClub}','active');
+    INSERT INTO public.organization_memberships(organization_id,user_id,role,status)
+    VALUES ('${transferClub}','${outsider}','admin','active');`);
+  const [{id:request}]=await as(adminUser,`SELECT public.sdl_v5_request_transfer('${player}','${team}','${transferTeam}','Fixture transfer') AS id;`);
+  const approve=role=>`SELECT public.sdl_v5_approve_transfer('${request}','${role}','28','Fixture transfer') AS r;`;
+  assert.equal(await receive(as,parent,approve('guardian')),false);
+  assert.equal(await receive(as,outsider,approve('destination')),true);
+  const moved=await history(c,parent,{athlete});
+  assert.deepEqual((await athletes(c,parent)).items.map(x=>x.athlete_id),[athlete]);
+  assert.equal(moved.items.find(x=>x.data.submission_id===source.id).data.status,'historical');
+  assert.ok(moved.items.some(x=>x.kind==='enrollment'&&x.organization_id===org&&x.data.ended_at));
+  assert.ok(moved.items.some(x=>x.kind==='membership'&&x.team_id===team&&x.data.end_date));
+  assert.ok(moved.items.some(x=>x.kind==='membership'&&x.team_id===transferTeam&&x.data.status==='active'));
+  assert.ok(moved.items.some(x=>x.kind==='growth'&&x.id===uuid(1621)&&x.team_id===null));
+  assert.ok(moved.items.some(x=>x.kind==='measurement'&&x.id===uuid(1621)&&x.data.metrics.broad_jump===112));
+
+  const stillAllowed=await receive(as,outsider,official(b,peer,1622));
+  await assert.rejects(history(c,coach,{athlete}),{code:'42501'});
+  await assert.rejects(history(c,parent),{code:'42501'});
+  await assert.rejects(athletes(c,outsider),{code:'42501'});
+  // This is a retained restriction from the source club, which can no longer
+  // issue a new restriction after the player's departure.
+  await owner(`INSERT INTO sdl_rbac_v5.local_restrictions(guardian,organization_id,team_id)
+    VALUES('${parent}','${org}','${team}');`);
+  const underRestriction=await history(c,parent,{athlete});
+  assert.ok(underRestriction.items.every(x=>x.team_id!==team&&x.id!==uuid(1621)));
+  assert.ok(underRestriction.items.some(x=>x.team_id===transferTeam));
+  await as(adminUser,`SELECT public.sdl_v5_restrict_guardian('${teammate}','${org}','${team}','Verified fixture restriction');`);
+  const second=await history(c,teammate);
+  assert.ok(second.items.some(x=>x.data.submission_id===stillAllowed.id));
+  assert.ok(second.items.every(x=>x.team_id!==team));
+
+  const caseId=uuid(1623);
+  await owner(`SELECT sdl_rbac_v5.set_platform_grant('${outsider}',true,'Fixture');`);
+  await owner("SELECT set_config('test.aal','aal2',false);");
+  await owner(`INSERT INTO sdl_rbac_v5.verified_cases(id,action,target_id,scope_id,expires_at)
+    VALUES('${caseId}','guardian_unlink','${parent}','${athlete}',now()+interval '1 hour');`);
+  await as(outsider,`SELECT public.sdl_v5_unlink_guardian('${caseId}','${athlete}','${parent}','Fixture unlink');`);
+  await assert.rejects(history(c,parent,{athlete}),{code:'42501'});
+  await assert.rejects(athletes(c,parent),{code:'42501'});
+});
+
+test('guardian history exposes media only under existing gates and can be disabled without changing sources',async t=>{
+  const c=await historyFixture(t);
+  const {as,owner,db}=c;
+  await owner(`UPDATE public.sdl_club_enrollments SET recording_storage_authorized=true,
+    recording_permission_ref='Fixture permission' WHERE id='${peerEnrollment}';`);
+  const generation=await c.generation(peerEnrollment);
+  const video=await c.upload(teammate,peer);
+  const second=await c.upload(teammate,peer);
+  await owner(`UPDATE public.sdl_video_submissions SET subject_scope='single_athlete',
+    subject_confirmed_by='${coach}' WHERE id IN ('${video}','${second}');`);
+  await as(coach,`SELECT public.sdl_004_review_submission('${video}','approved','Fixture');`);
+  await as(teammate,`SELECT public.sdl_004_club_consent('${peerEnrollment}','${generation}',true,'sdl004-clubhouse-v1');`);
+  await owner(`INSERT INTO sdl_rbac_v5.media_team_publications(media_id,assignment_id,team_id,consent_id)
+    SELECT '${video}',m.id,m.team_id,public.sdl_004_active_club_consent('${peerEnrollment}','${generation}')
+    FROM public.player_team_memberships m WHERE m.player_id='${peer}' AND m.team_id IN ('${team}','${b}');`);
+  const pending=await receive(as,teammate,official(team,peer,1640,false));
+  await owner(`UPDATE public.sdl_performance_submissions SET evidence_video_id='${video}' WHERE id='${pending.id}';`);
+  const snapshot=()=>owner(`SELECT id,status FROM public.sdl_video_submissions WHERE id IN ('${video}','${second}') ORDER BY id;`);
+  const grants=await owner(`SELECT
+    has_function_privilege('anon','public.sdl_v5_guardian_athletes(uuid,integer)','EXECUTE') AS anonymous,
+    has_function_privilege('service_role','public.sdl_v5_guardian_athletes(uuid,integer)','EXECUTE') AS service,
+    has_function_privilege('authenticated','public.sdl_v5_guardian_athletes(uuid,integer)','EXECUTE') AS guardian,
+    has_function_privilege('authenticated','sdl_rbac_v5.guardian_history_video(uuid,uuid,uuid)','EXECUTE') AS helper;`);
+  assert.deepEqual(grants,[{anonymous:false,service:false,guardian:true,helper:false}]);
+  const before=await snapshot();
+  assert.equal(await c.canRead(video,teammate),true);
+  assert.equal(await receive(as,teammate,`SELECT public.sdl_v5_authorize_download('${video}') AS r;`),true);
+  const page=await history(c,teammate,{types:['video','parent']});
+  const shown=page.items.find(x=>x.id===video);
+  assert.deepEqual([shown.team_id,shown.data.shared_team_id,shown.data.private_playback,shown.data.recording_date],[null,team,true,null]);
+  assert.equal(page.items.find(x=>x.id===second).data.status,'pending');
+  assert.equal(page.items.find(x=>x.id===pending.id).data.evidence_video_id,video);
+  assert.deepEqual((await history(c,teammate,{team,types:['video']})).items.map(x=>x.id),[video]);
+  await owner(`INSERT INTO public.organization_memberships(organization_id,user_id,role,status)
+    VALUES('${org}','${teammate}','staff','active');`);
+  await owner(`INSERT INTO public.team_memberships(team_id,user_id,role,status)
+    VALUES('${b}','${teammate}','coach','active');`);
+  await owner(`UPDATE public.team_memberships SET status='inactive' WHERE team_id='${b}' AND user_id='${teammate}' AND role='parent';`);
+  assert.deepEqual((await history(c,teammate,{team:b,types:['video']})).items,[]);
+  assert.deepEqual((await history(c,parent,{athlete:uuid(41),types:['video']})).items,[]);
+  await as(teammate,`SELECT public.sdl_004_club_consent('${peerEnrollment}','${generation}',false,null);`);
+  assert.deepEqual((await history(c,teammate,{team,types:['video']})).items,[]);
+  assert.equal((await history(c,teammate,{types:['video']})).items.find(x=>x.id===video).data.private_playback,true);
+
+  await db.exec('RESET ROLE;'+read('../../backend/release/athlete/disable-history-reads.sql'));
+  await assert.rejects(history(c,teammate),{code:'42501'});
+  await assert.rejects(athletes(c,teammate),{code:'42501'});
+  assert.equal(await c.canRead(video,teammate),true);
+  assert.deepEqual(await snapshot(),before);
+});
