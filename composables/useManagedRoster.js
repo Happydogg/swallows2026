@@ -1,10 +1,13 @@
+import { ATHLETE_V1_ENABLED } from '../js/config.js';
 import { fetchManagedRoster } from '../js/accountContextService.js';
 import { createManagedRosterAdminService } from '../js/managedRosterAdminService.js';
 
 // All selectors derive from effective server scopes, including CA's derived teams.
 export function useManagedRoster({ auth, mode, load = fetchManagedRoster,
-  adminService = createManagedRosterAdminService({auth}), onUpdated = () => {},
+  athleteV1Enabled = ATHLETE_V1_ENABLED,
+  adminService = createManagedRosterAdminService({ auth, athleteV1Enabled }), onUpdated = () => {},
   createRequestId = () => globalThis.crypto?.randomUUID?.() } = {}) {
+  const isV1Enabled = Vue.computed(() => Boolean(typeof athleteV1Enabled === 'function' ? athleteV1Enabled() : Vue.unref(athleteV1Enabled)));
   const organizationId = Vue.ref(''), teamId = Vue.ref('');
   const rows = Vue.ref([]), nextAfter = Vue.ref(null), loading = Vue.ref(false);
   const error = Vue.ref(''), denied = Vue.ref(false);
@@ -108,6 +111,7 @@ export function useManagedRoster({ auth, mode, load = fetchManagedRoster,
     if (!writeBusy.value) { pendingChange.value = null; writeError.value = ''; }
   }
   function openTeamProfileEdit(row, targetTeamId = teamId.value) {
+    if (!isV1Enabled.value) return false;
     if (loading.value || writeBusy.value || denied.value || !row || !targetTeamId ||
         !rows.value.some(existing => existing.id === row.id) ||
         !teams.value.some(team => team.id === targetTeamId) ||
@@ -191,6 +195,7 @@ export function useManagedRoster({ auth, mode, load = fetchManagedRoster,
       pending.add ? 'Player assigned to the selected team.' : 'Team assignment ended; player history preserved.');
   }
   async function saveTeamProfile() {
+    if (!isV1Enabled.value) return false;
     const draft = teamProfileDraft.value;
     if (!draft) return false;
     const args = {
@@ -210,6 +215,7 @@ export function useManagedRoster({ auth, mode, load = fetchManagedRoster,
     );
   }
   return { role, organizations, teams, organizationId, teamId, rows, loading, error, denied, nextAfter,
+    athleteV1Enabled: isV1Enabled,
     writeBusy, writeError, writeNotice, registrationOpen, registration, pendingChange, teamProfileDraft,
     reset, clear, initialize, chooseOrganization, chooseTeam, fetchPage,
     openRegistration, cancelRegistration, registerPlayer,

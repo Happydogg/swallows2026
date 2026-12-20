@@ -127,7 +127,7 @@ test('Scenario 2: Same athlete has concurrent team jerseys/positions with leadin
   assert.equal(page.rows[0].scope_actions.enter_official_statistics, true);
   assert.equal(page.rows[0].scope_actions.review_parent_statistics, false);
 
-  const adminService = createManagedRosterAdminService({ auth, client });
+  const adminService = createManagedRosterAdminService({ auth, client, athleteV1Enabled: true });
   // Preserves leading zero "07" and expected prior values
   await adminService.setTeamProfile({
     role: 'club_admin', organizationId: CLUB_A, teamId: TEAM_A, playerId: PLAYER_A,
@@ -189,7 +189,7 @@ test('Scenario 3, 4 & 5: Additional club enrollment preserves source membership,
     }
   };
 
-  const service = createAthleteEnrollmentService({ auth, client });
+  const service = createAthleteEnrollmentService({ auth, client, athleteV1Enabled: true });
   const ctrl = useAdditionalEnrollment({ auth, enabled: true, service });
 
   // Scenario 3: Guardian creates additional-club request (does not terminate source)
@@ -237,7 +237,7 @@ test('Scenario 6 & 7: Coach team-scoped performance prevents cross-team writes a
     async rpc(name, args) {
       rpcCalls.push({ name, args });
       if (name === 'sdl_004_pilot_workspace') {
-        return { data: { protocols: [{ id: 'exit-radar-v1', label: 'Exit Velocity', metric: 'exit_velo', unit: 'mph' }] }, error: null };
+        return { data: { protocols: [{ id: 'exit-radar-v1', label: 'Exit Velocity', metric: 'exit_velo', unit: 'km/h' }] }, error: null };
       }
       if (name === 'sdl_004_pilot_performance') {
         if (args.p_team === TEAM_B) return { data: null, error: { code: '42501', message: 'Forbidden' }, status: 403 };
@@ -251,7 +251,7 @@ test('Scenario 6 & 7: Coach team-scoped performance prevents cross-team writes a
     }
   };
 
-  const perfService = createPerformanceService({ auth, client });
+  const perfService = createPerformanceService({ auth, client, athleteV1Enabled: true });
 
   // Coach workspace: explicit p_team sent; cross-team TEAM_B rejected with 403
   const mode = Vue.ref('coach');
@@ -261,7 +261,11 @@ test('Scenario 6 & 7: Coach team-scoped performance prevents cross-team writes a
     auth,
     playerId: () => PLAYER_A,
     mode: () => mode.value,
+    athleteV1Enabled: true,
     teamId: () => activeTeam.value,
+    teamAuthorized: id => [TEAM_A, TEAM_B].includes(id),
+    canEnterOfficial: () => true,
+    canCorrectOfficial: () => true,
     context: () => auth.authUser.value.id,
     onUpdated: () => {},
     service: perfService
@@ -326,7 +330,7 @@ test('Scenario 8: Club and team profile approvals behave independently (Team A e
     }
   };
 
-  const service = createAthleteEnrollmentService({ auth, client });
+  const service = createAthleteEnrollmentService({ auth, client, athleteV1Enabled: true });
   const approval = useProfileApproval({ auth, enabled: true, service });
 
   // Team A starts approved; Team B starts club_approved=true, team_approved=false
@@ -417,7 +421,7 @@ test('Scenario 9, 10, 11, 12 & 13: Consolidated history provenance, deduplicatio
     auth,
     workspaceMode: Vue.ref('family'),
     enabled: true,
-    service: createAthleteHistoryService({ auth, client }),
+    service: createAthleteHistoryService({ auth, client, athleteV1Enabled: true }),
     mediaService,
     urls: { createObjectURL: () => 'blob:synthetic', revokeObjectURL: () => {} }
   });
@@ -481,6 +485,7 @@ test('Scenario 14: Vue 3 SSR renders all new V1 components cleanly with zero war
     enabled: true,
     service: createAthleteHistoryService({
       auth,
+      athleteV1Enabled: true,
       client: {
         async rpc(name) {
           if (name === 'sdl_v5_guardian_athletes') return { data: structuredClone(fixture.guardian_athletes), error: null };
@@ -492,11 +497,11 @@ test('Scenario 14: Vue 3 SSR renders all new V1 components cleanly with zero war
   await history.loadAthletes();
   await history.loadHistory();
 
-  const enrollment = useAdditionalEnrollment({ auth, enabled: true, service: createAthleteEnrollmentService({ auth, client: { rpc: async () => ({ data: null, error: null }) } }) });
+  const enrollment = useAdditionalEnrollment({ auth, enabled: true, service: createAthleteEnrollmentService({ auth, athleteV1Enabled: true, client: { rpc: async () => ({ data: null, error: null }) } }) });
   const approval = useProfileApproval({
     auth,
     enabled: true,
-    service: createAthleteEnrollmentService({ auth, client: { rpc: async () => ({ data: structuredClone(fixture.team_a_profile), error: null }) } })
+    service: createAthleteEnrollmentService({ auth, athleteV1Enabled: true, client: { rpc: async () => ({ data: structuredClone(fixture.team_a_profile), error: null }) } })
   });
   await approval.loadProfile(PLAYER_A, TEAM_A);
 
@@ -535,4 +540,243 @@ test('Scenario 14: Vue 3 SSR renders all new V1 components cleanly with zero war
   assert.match(approvalHtml, /#07/);
 
   assert.deepEqual(warnings, []);
+});
+
+test('FIX-01 Gate: ATHLETE_V1_ENABLED=false blocks all newly introduced V1 RPCs and preserves pre-V1 workflows', async () => {
+  assert.equal(ATHLETE_V1_ENABLED, false);
+  const auth = createAuthStub({
+    roles: ['club_admin', 'coach', 'guardian'],
+    organizations: [{ id: CLUB_A, name: 'Example Club', roles: ['club_admin', 'coach'] }],
+    teams: [
+      { id: TEAM_A, organization_id: CLUB_A, name: 'U10', roles: ['club_admin', 'coach'] },
+      { id: TEAM_B, organization_id: CLUB_A, name: 'U12', roles: ['club_admin', 'coach'] }
+    ]
+  });
+
+  const rpcCalls = [];
+  const client = {
+    async rpc(name, args) {
+      rpcCalls.push({ name, args });
+      if (name === 'sdl_004_pilot_workspace') {
+        return { data: { protocols: [{ id: 'exit-radar-v1', label: 'Exit velocity', metric: 'exit_velo', unit: 'km/h' }] }, error: null };
+      }
+      if (name === 'sdl_004_pilot_performance') return { data: [], error: null };
+      if (name === 'sdl_004_pilot_submit_performance') return { data: { id: fixture.official_write.id, status: 'approved', revision: 1 }, error: null };
+      return { data: null, error: null };
+    }
+  };
+
+  // 1. Service-boundary V1 gates reject without calling client.rpc
+  const rosterService = createManagedRosterAdminService({ auth, client }); // default ATHLETE_V1_ENABLED=false
+  await assert.rejects(rosterService.setTeamJersey({
+    role: 'club_admin', organizationId: CLUB_A, teamId: TEAM_A, playerId: PLAYER_A, jersey: '07', expectedJersey: null, reason: 'Blocked'
+  }), { status: 503, code: 'ATHLETE_V1_DISABLED' });
+  await assert.rejects(rosterService.setTeamProfile({
+    role: 'club_admin', organizationId: CLUB_A, teamId: TEAM_A, playerId: PLAYER_A, jersey: '07', position: 'P', expectedJersey: null, expectedPosition: null, reason: 'Blocked'
+  }), { status: 503, code: 'ATHLETE_V1_DISABLED' });
+
+  const historyService = createAthleteHistoryService({ auth, client });
+  await assert.rejects(historyService.listGuardianAthletes(), { status: 503, code: 'ATHLETE_V1_DISABLED' });
+  await assert.rejects(historyService.fetchAthleteHistory({ athleteId: ATHLETE_ID }), { status: 503, code: 'ATHLETE_V1_DISABLED' });
+
+  const enrollService = createAthleteEnrollmentService({ auth, client });
+  await assert.rejects(enrollService.requestAdditionalClub({
+    sourcePlayerId: PLAYER_A, sourceTeamId: TEAM_A, destinationTeamId: TEAM_ACADEMY, preferredName: 'Riley'
+  }), { status: 503, code: 'ATHLETE_V1_DISABLED' });
+  await assert.rejects(enrollService.reviewClubProfile({
+    playerId: PLAYER_A, approved: true, expectedClubProfile: { preferred_name: 'Riley', bats: 'R', throws: 'R' }
+  }), { status: 503, code: 'ATHLETE_V1_DISABLED' });
+  assert.equal(rpcCalls.length, 0);
+
+  // 2. Composable & UI gate for ManagedRoster: openTeamProfileEdit blocked and UI hides V1 editor
+  const managed = useManagedRoster({
+    auth,
+    mode: Vue.ref('admin'),
+    athleteV1Enabled: false,
+    adminService: rosterService,
+    load: async () => ({
+      rows: [{ id: PLAYER_A, preferred_name: 'Riley Example', jersey: '07', position: 'P', throws: 'R', bats: 'R', organization_id: CLUB_A, team_ids: [TEAM_A], team_name: 'U10' }],
+      nextAfter: null
+    })
+  });
+  managed.initialize();
+  managed.chooseTeam(TEAM_A);
+  await managed.fetchPage();
+  assert.equal(managed.openTeamProfileEdit(managed.rows.value[0], TEAM_A), false);
+  assert.equal(managed.teamProfileDraft.value, null);
+
+  const preV1RosterHtml = await renderToString(Vue.createSSRApp(ManagedRoster, {
+    controller: managed,
+    athleteV1Enabled: false,
+    section: 'roster'
+  }));
+  assert.doesNotMatch(preV1RosterHtml, /Edit team jersey/);
+  assert.match(preV1RosterHtml, /#07/);
+
+  // 3. Performance service & composable in pre-V1 mode MUST call sdl_004_pilot_submit_performance even when a teamId is supplied
+  const perfService = createPerformanceService({ auth, client, athleteV1Enabled: false });
+  const scope = Vue.effectScope();
+  const perf = scope.run(() => usePerformanceWorkspace({
+    auth,
+    playerId: () => PLAYER_A,
+    mode: () => 'coach',
+    athleteV1Enabled: false,
+    teamId: () => TEAM_A,
+    context: () => auth.authUser.value.id,
+    onUpdated: () => {},
+    service: perfService
+  }));
+  for (let i = 0; i < 10 && perf.busy.value; i++) await new Promise(r => setTimeout(r, 0));
+  assert.equal(perf.official.value, true); // pre-V1 staff workflow preserved
+  perf.form.value = { protocolId: 'exit-radar-v1', value: '95', date: '2026-11-19', evidence: 'Pre-V1 radar', reason: '' };
+  await perf.save();
+  assert.ok(rpcCalls.some(c => c.name === 'sdl_004_pilot_submit_performance'));
+  assert.equal(rpcCalls.some(c => c.name === 'sdl_004_pilot_submit_team_performance'), false);
+  scope.stop();
+});
+
+test('FIX-01 Scope: V1 official performance fails closed on missing/denied/stale permissions and matches displayed multi-team selection', async () => {
+  const auth = createAuthStub({ roles: ['coach', 'guardian'] });
+  const submitted = [];
+  const client = {
+    async rpc(name, args) {
+      if (name === 'sdl_004_pilot_workspace') {
+        return { data: { protocols: [{ id: 'exit-radar-v1', label: 'Exit velocity', metric: 'exit_velo', unit: 'km/h' }] }, error: null };
+      }
+      if (name === 'sdl_004_pilot_performance') {
+        return {
+          data: [{
+            id: fixture.official_write.id, player_id: PLAYER_A, team_id: TEAM_A, preferred_name: 'Riley Example',
+            protocol_id: 'exit-radar-v1', protocol_label: 'Exit velocity', unit: 'km/h', value: 100,
+            measurement_date: '2026-11-19', status: 'approved', source_kind: 'official', revision: 1,
+            evidence: 'Radar', review_note: null, supersedes: null, superseded_by: null, can_review: false, history: []
+          }],
+          error: null
+        };
+      }
+      if (name === 'sdl_004_pilot_submit_team_performance') {
+        submitted.push(args);
+        return { data: { id: fixture.official_write.id, status: args.p_official ? 'approved' : 'pending', revision: 1 }, error: null };
+      }
+      return { data: null, error: null };
+    }
+  };
+
+  const perfService = createPerformanceService({ auth, client, athleteV1Enabled: true });
+
+  // A. Missing scope_actions (canEnterOfficial omitted or returns false) -> fails closed, 0 submissions
+  const scope = Vue.effectScope();
+  const missingPerm = scope.run(() => usePerformanceWorkspace({
+    auth,
+    playerId: () => PLAYER_A,
+    mode: () => 'coach',
+    athleteV1Enabled: true,
+    teamId: () => TEAM_A,
+    teamAuthorized: () => true,
+    context: () => auth.authUser.value.id,
+    onUpdated: () => {},
+    service: perfService
+  }));
+  for (let i = 0; i < 10 && missingPerm.busy.value; i++) await new Promise(r => setTimeout(r, 0));
+  assert.equal(missingPerm.official.value, false);
+  assert.equal(missingPerm.canCorrect.value, false);
+  missingPerm.form.value = { protocolId: 'exit-radar-v1', value: '100', date: '2026-11-19', evidence: 'Radar', reason: '' };
+  await missingPerm.save();
+  assert.equal(submitted.length, 0);
+  assert.match(missingPerm.error.value, /not available in the selected team scope/i);
+  scope.stop();
+
+  // B. Denied scope_actions + unauthorized teamId -> fails closed
+  const scopeDenied = Vue.effectScope();
+  const deniedPerm = scopeDenied.run(() => usePerformanceWorkspace({
+    auth,
+    playerId: () => PLAYER_A,
+    mode: () => 'coach',
+    athleteV1Enabled: true,
+    teamId: () => TEAM_B,
+    teamAuthorized: id => id === TEAM_A,
+    canEnterOfficial: () => false,
+    canCorrectOfficial: () => false,
+    context: () => auth.authUser.value.id,
+    onUpdated: () => {},
+    service: perfService
+  }));
+  for (let i = 0; i < 10 && deniedPerm.busy.value; i++) await new Promise(r => setTimeout(r, 0));
+  assert.equal(deniedPerm.hasAuthorizedTeam.value, false);
+  assert.equal(deniedPerm.official.value, false);
+  assert.equal(deniedPerm.canCorrect.value, false);
+  deniedPerm.correct(deniedPerm.rows.value[0]);
+  assert.equal(deniedPerm.correcting.value, null);
+  scopeDenied.stop();
+
+  // C. Multi-team PerformanceWorkspace selection: displayed team === submitted team, cleared on player/role change
+  const propsState = Vue.reactive({
+    auth,
+    mode: 'coach',
+    players: [
+      { id: PLAYER_A, preferred_name: 'Riley Example', team_ids: [TEAM_A, TEAM_B], scope_actions: { enter_official_statistics: true, correct_official_statistics: true } },
+      { id: PLAYER_B, preferred_name: 'Jordan Example', team_ids: [TEAM_A, TEAM_B], scope_actions: { enter_official_statistics: false, correct_official_statistics: false } }
+    ],
+    fixedPlayerId: PLAYER_A,
+    teams: [{ id: TEAM_A, name: 'U10' }, { id: TEAM_B, name: 'U12' }],
+    selectedTeamId: '',
+    athleteV1Enabled: true,
+    organized: false
+  });
+  const compScope = Vue.effectScope();
+  const vm = compScope.run(() => PerformanceWorkspace.setup(propsState, { emit: () => {} }));
+  // Initially unselected because player has 2 teams and selectedTeamId=''
+  assert.equal(vm.entryTeamId.value, '');
+  assert.equal(vm.resolvedEntryTeamId.value, '');
+  assert.equal(vm.official.value, false);
+  // User selects TEAM_B -> displayed entryTeamId and resolvedEntryTeamId both equal TEAM_B
+  vm.entryTeamId.value = TEAM_B;
+  assert.equal(vm.resolvedEntryTeamId.value, TEAM_B);
+  assert.equal(vm.official.value, true);
+  // Switch to PLAYER_B (who also has [TEAM_A, TEAM_B], but enter_official_statistics=false) -> stale TEAM_B MUST clear!
+  propsState.fixedPlayerId = PLAYER_B;
+  assert.equal(vm.entryTeamId.value, '');
+  assert.equal(vm.resolvedEntryTeamId.value, '');
+  assert.equal(vm.official.value, false);
+  // Switch back to PLAYER_A, choose TEAM_A, then switch mode coach -> family -> stale TEAM_A MUST clear and official=false!
+  propsState.fixedPlayerId = PLAYER_A;
+  vm.entryTeamId.value = TEAM_A;
+  assert.equal(vm.resolvedEntryTeamId.value, TEAM_A);
+  propsState.mode = 'family';
+  assert.equal(vm.entryTeamId.value, '');
+  assert.equal(vm.official.value, false);
+  compScope.stop();
+});
+
+test('FIX-01 Units: performanceService enforces canonical protocol catalog units and rejects unsupported sprint/jump/unconverted velocity units', async () => {
+  const auth = createAuthStub({ roles: ['coach'] });
+  const canonicalCatalog = [
+    { id: 'exit-radar-v1', metric: 'exit_velo', label: 'Exit velocity · radar', unit: 'km/h' },
+    { id: 'throw-radar-v1', metric: 'throwing_velo', label: 'Throwing velocity · radar', unit: 'km/h' },
+    { id: 'standing-broad-jump-v1', metric: 'broad_jump', label: 'Standing broad jump', unit: 'cm' },
+    { id: 'sprint-18.29-hand-v1', metric: 'sprint_time', label: '18.29 m · standing start', unit: 's' }
+  ];
+  const validService = createPerformanceService({
+    auth,
+    client: { rpc: async () => ({ data: { protocols: canonicalCatalog }, error: null }) }
+  });
+  const loaded = await validService.protocols();
+  assert.equal(loaded.length, 4);
+  assert.equal(loaded.find(p => p.id === 'exit-radar-v1').unit, 'km/h');
+  assert.equal(loaded.find(p => p.id === 'sprint-18.29-hand-v1').unit, 's');
+  assert.equal(loaded.find(p => p.id === 'standing-broad-jump-v1').unit, 'cm');
+
+  // Unsupported sprint ('ms'), jump ('m', 'in'), and unconverted velocity ('mph') are rejected
+  for (const bad of [
+    { id: 'sprint-bad', metric: 'sprint_time', label: 'Sprint ms', unit: 'ms' },
+    { id: 'jump-bad-m', metric: 'broad_jump', label: 'Jump m', unit: 'm' },
+    { id: 'jump-bad-in', metric: 'broad_jump', label: 'Jump in', unit: 'in' },
+    { id: 'velo-bad-mph', metric: 'exit_velo', label: 'Exit mph', unit: 'mph' }
+  ]) {
+    const badService = createPerformanceService({
+      auth,
+      client: { rpc: async () => ({ data: { protocols: [bad] }, error: null }) }
+    });
+    await assert.rejects(badService.protocols(), /active measurement protocols are unavailable/i);
+  }
 });

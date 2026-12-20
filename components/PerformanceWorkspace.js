@@ -17,6 +17,7 @@ export const PerformanceWorkspace = {
     fixedPlayerId:{type:String,default:null},
     teams:{type:Array,default:()=>[]},
     selectedTeamId:{type:String,default:''},
+    athleteV1Enabled:{type:Boolean,default:false},
     organized:{type:Boolean,default:false}
   },
   emits:['updated'],
@@ -27,37 +28,52 @@ export const PerformanceWorkspace = {
       return props.players.some(player=>player.id===id) ? id : '';
     });
     const activePlayer = Vue.computed(()=>props.players.find(p=>p.id===playerId.value) || null);
+    const authorizedTeamIds = Vue.computed(()=>{
+      if (props.teams.length) return new Set(props.teams.map(t=>t.id));
+      return null;
+    });
     const entryTeamOptions = Vue.computed(()=>{
       const p = activePlayer.value;
       if (!p) return [];
-      const ids = Array.isArray(p.team_ids) && p.team_ids.length ? p.team_ids : (p.team_id ? [p.team_id] : []);
-      if (!ids.length) return [];
+      const rawIds = Array.isArray(p.team_ids) && p.team_ids.length ? p.team_ids : (p.team_id ? [p.team_id] : []);
+      const ids = authorizedTeamIds.value ? rawIds.filter(id=>authorizedTeamIds.value.has(id)) : rawIds;
+      const uniqueIds = [...new Set(ids)];
       const known = new Map(props.teams.map(t=>[t.id,t.name]));
-      return ids.map(id=>({id,name:known.get(id) || (p.team_id===id && p.team_name ? p.team_name : 'Assigned team')}));
+      return uniqueIds.map(id=>({id,name:known.get(id) || (p.team_id===id && p.team_name ? p.team_name : 'Assigned team')}));
     });
-    const resolvedEntryTeamId = Vue.computed(()=>{
-      if (props.selectedTeamId && entryTeamOptions.value.some(t=>t.id===props.selectedTeamId)) return props.selectedTeamId;
-      if (entryTeamId.value && entryTeamOptions.value.some(t=>t.id===entryTeamId.value)) return entryTeamId.value;
-      if (entryTeamOptions.value.length === 1) return entryTeamOptions.value[0].id;
-      return props.selectedTeamId || '';
-    });
-    const canEnterOfficial = () => {
-      const actions = activePlayer.value?.scope_actions;
-      if (actions && typeof actions.enter_official_statistics === 'boolean') return actions.enter_official_statistics;
-      return true;
-    };
-    const canCorrectOfficial = () => {
-      const actions = activePlayer.value?.scope_actions;
-      if (actions && typeof actions.correct_official_statistics === 'boolean') return actions.correct_official_statistics;
-      return true;
-    };
+    // Keep displayed entryTeamId strictly synchronized with valid authorized options; clear stale selections
+    // on player, role, workspace, or team-list transitions so displayed team ALWAYS equals submitted team.
+    Vue.watch(
+      () => [props.mode, props.auth.authUser.value?.id || '', playerId.value, props.selectedTeamId, entryTeamOptions.value.map(t=>t.id).join('|')],
+      ([modeNext, userNext, playerNext, preferred], prev) => {
+        const opts = entryTeamOptions.value;
+        const contextChanged = !prev || prev[0] !== modeNext || prev[1] !== userNext || prev[2] !== playerNext || prev[3] !== preferred;
+        if (preferred && opts.some(t=>t.id===preferred)) {
+          entryTeamId.value = preferred;
+        } else if (opts.length === 1) {
+          entryTeamId.value = opts[0].id;
+        } else if (contextChanged || !opts.some(t=>t.id===entryTeamId.value)) {
+          entryTeamId.value = '';
+        }
+      },
+      { immediate: true, flush: 'sync' }
+    );
+    const resolvedEntryTeamId = Vue.computed(() =>
+      entryTeamOptions.value.some(t=>t.id===entryTeamId.value) ? entryTeamId.value : ''
+    );
+    const teamAuthorized = id => Boolean(id) && entryTeamOptions.value.some(t=>t.id===id);
+    // In V1 mode, fail closed unless explicit server scope_actions grants official permission.
+    const canEnterOfficial = () => activePlayer.value?.scope_actions?.enter_official_statistics === true;
+    const canCorrectOfficial = () => activePlayer.value?.scope_actions?.correct_official_statistics === true;
     const context = () => !props.auth.authError.value && props.auth.authUser.value?.id;
     const onUpdated = id => emit('updated',id);
     const workspace = usePerformanceWorkspace({
       auth:props.auth,
       mode:()=>props.mode,
       playerId:()=>playerId.value,
-      teamId:()=>resolvedEntryTeamId.value || null,
+      athleteV1Enabled:()=>props.athleteV1Enabled,
+      teamId:()=>props.athleteV1Enabled ? (resolvedEntryTeamId.value || null) : null,
+      teamAuthorized,
       canEnterOfficial,
       canCorrectOfficial,
       context,
@@ -137,15 +153,24 @@ export const PerformanceWorkspace = {
       <p v-if="error" class="break-words text-sm text-rose-300" role="alert">{{ error }}</p>
       <p v-if="notice" class="text-sm text-emerald-200" role="status">{{ notice }}</p>
       <form v-if="ready && (!organized || section==='record')" class="space-y-4 border-t border-slate-700 pt-4" @submit.prevent="save">
-        <h3 class="font-semibold">{{ correcting ? 'Correct official measurement' : (official ? 'Enter official measurement' : 'Submit for coach review') }}</h3>
-        <fieldset :disabled="busy" class="space-y-3">
+        <h3 class="font-semibold">{{ correcting ? 'Correct official measurement' : (official ? 'Enter official measurement' : (mode==='family' ? 'Submit for coach review' : 'Official measurement unavailable')) }}</h3>
+        <label v-if="athleteV1Enabled && !correcting && entryTeamOptions.length > 1" class="block text-sm font-semibold">Team context
+          <select v-model="entryTeamId" required :disabled="busy" :class="inputClass">
+            <option value="">Choose team for this measurement</option>
+            <option v-for="t in entryTeamOptions" :key="t.id" :value="t.id">{{ t.name }}</option>
+          </select>
+        </label>
+        <p v-else-if="athleteV1Enabled && !correcting && entryTeamOptions.length === 1" class="text-xs sdl-muted">
+          Team context: <strong class="text-white">{{ entryTeamOptions[0].name }}</strong>
+        </p>
+        <p v-if="athleteV1Enabled && !correcting && mode!=='family' && !official" role="status" class="rounded-xl border border-amber-500/40 bg-amber-950/25 p-3 text-xs text-amber-200">
+          {{ !hasAuthorizedTeam ? 'Select an authorized team for this player before recording an official measurement.' : 'Official performance entry permission is not granted for the selected player and team scope.' }}
+        </p>
+        <p v-else-if="athleteV1Enabled && !correcting && mode==='family' && !hasAuthorizedTeam" role="status" class="rounded-xl border border-amber-500/40 bg-amber-950/25 p-3 text-xs text-amber-200">
+          Select an authorized team before submitting a parent measurement for coach review.
+        </p>
+        <fieldset :disabled="busy || (!canSubmit && athleteV1Enabled)" class="space-y-3">
           <div class="grid gap-3 sm:grid-cols-2">
-            <label v-if="!correcting && entryTeamOptions.length > 1" class="text-sm font-semibold sm:col-span-2">Team context
-              <select v-model="entryTeamId" required :class="inputClass">
-                <option value="">Choose team for this measurement</option>
-                <option v-for="t in entryTeamOptions" :key="t.id" :value="t.id">{{ t.name }}</option>
-              </select>
-            </label>
             <label class="text-sm font-semibold sm:col-span-2">Measurement protocol
               <select ref="protocolField" v-model="form.protocolId" required :class="inputClass">
                 <option value="">Choose a protocol</option>
@@ -166,7 +191,7 @@ export const PerformanceWorkspace = {
             <textarea v-model="form.reason" required maxlength="500" rows="2" :class="inputClass"></textarea>
           </label>
           <div class="flex flex-wrap gap-2">
-            <button type="submit" :class="buttonClass">{{ correcting ? 'Save official correction' : (official ? 'Save official result' : 'Submit for review') }}</button>
+            <button type="submit" :disabled="busy || (athleteV1Enabled && !canSubmit)" :class="buttonClass">{{ correcting ? 'Save official correction' : (official ? 'Save official result' : 'Submit for review') }}</button>
             <button v-if="correcting" type="button" class="min-h-11 rounded-lg bg-slate-700 px-4" @click="clearForm">Cancel correction</button>
           </div>
         </fieldset>

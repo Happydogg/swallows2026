@@ -189,6 +189,7 @@
       <performance-workspace v-if="activeTab === 'stats' && currentView === 'overview' && workspaceMode !== 'member' && workspaceMode !== 'platform'"
         organized :auth="loginController" :mode="workspaceMode" :players="performancePlayers" :teams="performanceReviewTeams"
         :selected-team-id="workspaceMode === 'coach' ? coachTeamId : (isManagedWorkspace ? managedRosterController.teamId.value : '')"
+        :athlete-v1-enabled="athleteV1Enabled"
         :fixed-player-id="isManagedWorkspace ? null : statsBoardController.selectedId.value" @updated="refreshPerformanceHistory">
         <template #player-context>
           <authorized-stats-board v-if="workspaceMode === 'coach' || workspaceMode === 'family'"
@@ -212,7 +213,7 @@
         :mode="workspaceMode" :coach-roster="coachRosterDisplay" :family-cards="statsFamilyCards"
         :loading="loading" :enabled="submissionController.enabled" :show-synthetic="false"
         @navigate="navigateTab" @open-player="submissionController.showProfile($event)"></stats-hub>
-      <managed-roster v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :staff-controller="managedStaffController" :club-admin-controller="clubAdminController" :avatar-photos="avatarController.photos.value" :section="managedTeamSection"
+      <managed-roster v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace" :key="workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedRosterController" :staff-controller="managedStaffController" :club-admin-controller="clubAdminController" :athlete-v1-enabled="athleteV1Enabled" :avatar-photos="avatarController.photos.value" :section="managedTeamSection"
         @organization="changeManagedOrganization" @team="changeManagedTeam" @retry="retryManagedRoster" @more="loadMoreManagedRoster" @open-profile="openManagedPlayerProfile" @navigate="navigateTab" @open-section="openManagedSection" @invite-staff-for-team="openInviteForTeam" @refresh-context="refreshManagedContext"></managed-roster>
 
       <staff-management-panel v-if="activeTab === 'team' && currentView === 'overview' && isManagedWorkspace && managedTeamSection === 'staff' && !authError && !managedRosterController.denied.value" :key="authUser.id + ':' + workspaceMode + ':' + managedRosterController.organizationId.value + ':' + managedRosterController.teamId.value" :controller="managedStaffController" :scope-label="managedStaffScopeLabel"></staff-management-panel>
@@ -394,6 +395,7 @@
           :auth="loginController" :mode="workspaceMode" :players="performancePlayers"
           :teams="workspaceMode === 'coach' ? coachTeams : managedRosterController.teams.value"
           :selected-team-id="selectedPlayer.team_id || coachTeamId || managedRosterController.teamId.value || ''"
+          :athlete-v1-enabled="athleteV1Enabled"
           :fixed-player-id="selectedPlayer.id" @updated="refreshPerformanceHistory"></performance-workspace>
       </template>
       <template #private-media>

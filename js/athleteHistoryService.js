@@ -1,6 +1,6 @@
 // GEM-SDL-UX-004B-01: Guardian permanent athlete identity & consolidated history v1 RPC adapter.
 // Preserves null provenance, unknown dates, unknown teams, and exact cursor pagination.
-import { supabaseClient } from './config.js';
+import { supabaseClient, ATHLETE_V1_ENABLED } from './config.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -231,8 +231,12 @@ export function validateAthleteHistoryResponse(data, expectedAthleteId = null) {
   };
 }
 
-export function createAthleteHistoryService({ auth, client = supabaseClient } = {}) {
+export function createAthleteHistoryService({ auth, client = supabaseClient, athleteV1Enabled = ATHLETE_V1_ENABLED } = {}) {
+  const isV1Enabled = () => Boolean(typeof athleteV1Enabled === 'function' ? athleteV1Enabled() : athleteV1Enabled);
   async function rpc(name, args, signal) {
+    if (!isV1Enabled()) {
+      throw Object.assign(new Error('Consolidated athlete history is not enabled in this environment.'), { status: 503, code: 'ATHLETE_V1_DISABLED' });
+    }
     const identity = auth?.captureIdentity?.();
     if (signal?.aborted || (identity && !auth.isCurrentIdentity(identity))) throw cancelled();
     let request = client.rpc(name, args);

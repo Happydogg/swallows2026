@@ -12,8 +12,8 @@ export function useAdditionalEnrollment({
   onUnauthorized = null,
   onForbidden = null
 } = {}) {
-  const api = service || createAthleteEnrollmentService({ auth });
   const isEnabled = Vue.computed(() => Boolean(Vue.unref(enabled)));
+  const api = service || createAthleteEnrollmentService({ auth, athleteV1Enabled: () => isEnabled.value });
 
   // Guardian: Join Additional Club (preserves source club, assignments, and consent)
   const requestForm = Vue.ref({

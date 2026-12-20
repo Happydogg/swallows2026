@@ -1,6 +1,6 @@
 // SDL-UX-002-ADMIN-01: scoped roster writes. The server is the authorization boundary.
 // Do not use direct player-table CRUD or the disabled pilot/media gate.
-import { supabaseClient } from './config.js';
+import { supabaseClient, ATHLETE_V1_ENABLED } from './config.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const inputError = message => Object.assign(new Error(message), { status: 400 });
@@ -8,7 +8,13 @@ const scopeError = () => Object.assign(new Error('The selected scope does not pe
 const cancelled = () => new DOMException('Account or scope changed.', 'AbortError');
 const safeString = value => typeof value === 'string' ? value.trim() : '';
 
-export function createManagedRosterAdminService({ auth, client = supabaseClient } = {}) {
+export function createManagedRosterAdminService({ auth, client = supabaseClient, athleteV1Enabled = ATHLETE_V1_ENABLED } = {}) {
+  const isV1Enabled = () => Boolean(typeof athleteV1Enabled === 'function' ? athleteV1Enabled() : athleteV1Enabled);
+  const requireV1 = () => {
+    if (!isV1Enabled()) {
+      throw Object.assign(new Error('Team-specific jersey and position editing is not enabled in this environment.'), { status: 503, code: 'ATHLETE_V1_DISABLED' });
+    }
+  };
   const authorizeScope = ({ role, organizationId, teamId }) => {
     const context = auth?.accountContext?.value;
     if (!context || !['club_admin', 'manager'].includes(role) ||
@@ -75,6 +81,7 @@ export function createManagedRosterAdminService({ auth, client = supabaseClient 
     }, options.signal);
   };
   const setTeamJersey = async ({ role, organizationId, teamId, playerId, jersey, expectedJersey = null, reason }, options = {}) => {
+    requireV1();
     authorizeScope({ role, organizationId, teamId });
     if (!UUID.test(playerId || '')) throw scopeError();
     const number = safeString(jersey);
@@ -89,6 +96,7 @@ export function createManagedRosterAdminService({ auth, client = supabaseClient 
     role, organizationId, teamId, playerId, jersey, position = null,
     expectedJersey = null, expectedPosition = null, reason
   }, options = {}) => {
+    requireV1();
     authorizeScope({ role, organizationId, teamId });
     if (!UUID.test(playerId || '')) throw scopeError();
     const number = safeString(jersey);

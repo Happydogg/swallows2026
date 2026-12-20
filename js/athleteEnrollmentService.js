@@ -1,6 +1,6 @@
 // GEM-SDL-UX-004B-01: Additional Club Enrollment, Separate Transfers, and Split Club/Team Profile Approval RPCs.
 // All authorization is server-enforced; UI never merges additional enrollment with transfer semantics.
-import { supabaseClient } from './config.js';
+import { supabaseClient, ATHLETE_V1_ENABLED } from './config.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const JERSEY_RE = /^[0-9]{1,2}$/;
@@ -104,8 +104,12 @@ export function validateBaseballProfileResponse(data) {
   };
 }
 
-export function createAthleteEnrollmentService({ auth, client = supabaseClient } = {}) {
+export function createAthleteEnrollmentService({ auth, client = supabaseClient, athleteV1Enabled = ATHLETE_V1_ENABLED } = {}) {
+  const isV1Enabled = () => Boolean(typeof athleteV1Enabled === 'function' ? athleteV1Enabled() : athleteV1Enabled);
   async function rpc(name, args, signal) {
+    if (!isV1Enabled()) {
+      throw Object.assign(new Error('Athlete V1 enrollment and profile approval workflows are not enabled in this environment.'), { status: 503, code: 'ATHLETE_V1_DISABLED' });
+    }
     const identity = auth?.captureIdentity?.();
     if (signal?.aborted || (identity && !auth.isCurrentIdentity(identity))) throw cancelled();
     let request = client.rpc(name, args);

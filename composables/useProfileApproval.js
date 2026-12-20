@@ -12,8 +12,8 @@ export function useProfileApproval({
   onUnauthorized = null,
   onForbidden = null
 } = {}) {
-  const api = service || createAthleteEnrollmentService({ auth });
   const isEnabled = Vue.computed(() => Boolean(Vue.unref(enabled)));
+  const api = service || createAthleteEnrollmentService({ auth, athleteV1Enabled: () => isEnabled.value });
 
   const playerId = Vue.ref('');
   const teamId = Vue.ref('');

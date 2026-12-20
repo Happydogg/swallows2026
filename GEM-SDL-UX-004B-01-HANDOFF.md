@@ -24,15 +24,15 @@
 | --- | --- |
 | `js/config.js` | Adds `ATHLETE_V1_ENABLED = false` feature gate; preserves `SUBMISSION_FEATURES_ENABLED = false` and staging URLs. |
 | `js/accountContextService.js` | Preserves server-returned `scope_actions` on `sdl_v5_authorized_roster` rows and preserves leading-zero jersey strings. |
-| `js/managedRosterAdminService.js` | Handles `23505` / `PT409` normalized team jersey conflicts as HTTP `409`; adds `setTeamJersey` (`sdl_v5_set_team_jersey`) and `setTeamProfile` (`sdl_v5_set_team_profile`) with exact expected prior values. |
-| `js/performanceService.js` | Preserves `team_id` in `sdl_004_pilot_performance` records with exact-team validation; routes explicit team submissions through `sdl_004_pilot_submit_team_performance`; whitelists both `km/h` and `mph` velocity units for protocol compatibility. |
+| `js/managedRosterAdminService.js` | Handles `23505` / `PT409` normalized team jersey conflicts as HTTP `409`; adds `setTeamJersey` (`sdl_v5_set_team_jersey`) and `setTeamProfile` (`sdl_v5_set_team_profile`) with exact expected prior values, double-gated by `ATHLETE_V1_ENABLED`. |
+| `js/performanceService.js` | Preserves `team_id` in `sdl_004_pilot_performance` records with exact-team validation; gates `sdl_004_pilot_submit_team_performance` behind `ATHLETE_V1_ENABLED` (preserving pre-V1 `sdl_004_pilot_submit_performance` when disabled); strictly enforces canonical `public.sdl_measurement_protocols` units (`km/h`, `s`, `cm`) without unsupported sprint/jump units or silent unit relabeling. |
 | `utils/dashboardUtils.js` | Keys `groupMyPlayers` by permanent `athlete_id` (deduplicating multi-club athletes) and adds `deduplicateHistoryMeasurements` so linked approved parent submissions and official records are counted once in progression. |
-| `composables/useManagedRoster.js` | Adds concurrency-safe `openTeamProfileEdit` / `saveTeamProfile` (`expectedJersey` + `expectedPosition`, leading zeros preserved) with automatic cleanup on scope change and `409`. |
-| `composables/usePerformanceWorkspace.js` | Threads explicit `teamId` into `service.submit(...)`, enforces Family workspace non-official boundary, and respects server-returned `scope_actions` (`enter_official_statistics`, `correct_official_statistics`). |
+| `composables/useManagedRoster.js` | Adds `ATHLETE_V1_ENABLED`-gated, concurrency-safe `openTeamProfileEdit` / `saveTeamProfile` (`expectedJersey` + `expectedPosition`, leading zeros preserved) with automatic cleanup on scope change and `409`. |
+| `composables/usePerformanceWorkspace.js` | Separates pre-V1 and V1 operation: when V1 is disabled, preserves pre-V1 staff workflows and never calls `sdl_004_pilot_submit_team_performance`; when V1 is enabled, fails closed on missing/denied `scope_actions` or missing/unauthorized team context and enforces Family workspace non-official boundary. |
 | `composables/usePilotWorkspace.js` | Honors `jersey_requires_team_review` guard in legacy `approveProfile`. |
 | `components/ParentHome.js` | Deduplicates Family athlete cards and child filter chips by permanent `athlete_id` (one athlete across multiple clubs/teams) and exposes a `History` shortcut when `athleteV1Enabled` is true. |
-| `components/ManagedRoster.js` | Uses selected team context for authoritative jersey/position display, adds inline team jersey/position editor (`sdl_v5_set_team_profile`), and avoids treating club-wide legacy jersey as authoritative on `"All teams"`. |
-| `components/PerformanceWorkspace.js` | Adds explicit team context selector for multi-team players, displays `team_id` attribution (or `"Team unattributed"` for legacy records), and respects `scope_actions`. |
+| `components/ManagedRoster.js` | Gates the V1 team jersey/position editor and team-authoritative display behind `athleteV1Enabled`; preserves pre-V1 roster display and workflows when V1 is disabled. |
+| `components/PerformanceWorkspace.js` | Gates V1 team context UI behind `athleteV1Enabled`; keeps displayed team selection strictly synchronized with submitted `p_team` and clears stale team selections on player, role, workspace, or team-list transitions; fails closed when `scope_actions` omits or denies official permissions in V1 mode. |
 | `components/PilotWorkspace.js` | Renders separate `club_approved`, `team_approved`, `team_selection_required`, and `jersey_requires_team_review` messaging. |
 | `js/app.js` & `index.html` | Wires `useAthleteHistory`, `useAdditionalEnrollment`, and `useProfileApproval` behind `ATHLETE_V1_ENABLED = false`, passes explicit `selected-team-id` to `PerformanceWorkspace`, and clears all private V1 state on workspace switch, identity change, and unmount. |
 
@@ -132,7 +132,7 @@ node --experimental-vm-modules --test \
   tests/onboardingConsent02.test.mjs \
   tests/uxGeminiP0.test.mjs
 ```
-- **Actual Result:** **217 / 217 PASS** (`0` fail, `0` skipped, `0` Vue warnings, duration `3.79s`).
+- **Actual Result:** **220 / 220 PASS** (`0` fail, `0` skipped, `0` Vue warnings, duration `3.75s`) — includes all 14 acceptance scenarios plus 3 focused `GEM-SDL-UX-004B-FIX-01` test suites covering V1 feature gating (`ATHLETE_V1_ENABLED = false`), pre-V1 compatibility, missing/denied/stale V1 official permissions, multi-team selection synchronization, and canonical protocol catalog units.
 
 ### Static Export & Security Guard
 - **Actual Result:** **PASS** (`112` exported frontend files checked — zero privileged credential patterns, zero broken ES imports, zero production imports from `tests/` or `docs/`).
@@ -147,8 +147,8 @@ node --experimental-vm-modules --test \
 
 ## 6. Outstanding Contract Discrepancies & Notes
 
-1. **Velocity Unit Naming (`km/h` vs `mph`):** Existing `js/performanceService.js` previously restricted `exit_velo` and `throwing_velo` protocols strictly to `km/h`, whereas `gemini-v1-fixtures.json` returns `unit: "mph"` for `exit-radar-v1`. `js/performanceService.js` now whitelists both `km/h` and `mph` for velocity metrics while remaining strict on allowed units. Confirm the canonical staging protocol catalog unit before hosted activation.
-2. **Pre-Bundle Staging Roster Rows (`scope_actions`):** Older pre-SDL-004B staging responses for `sdl_v5_authorized_roster` omit `scope_actions`. `js/accountContextService.js` and `components/PerformanceWorkspace.js` degrade cleanly when `scope_actions` is absent and enforce server-returned flags once present.
+1. **Canonical Protocol Units (`km/h`, `s`, `cm`) vs. History Fixture (`mph`):** The canonical `public.sdl_measurement_protocols` catalog stores `exit_velo` and `throwing_velo` in `km/h`, `sprint_time` in `s`, and `broad_jump` in `cm` (the Worker `/v2/players/{player}/performance` route converts `mph` to `km/h`, whereas direct Postgres RPC writes accept numeric values in the canonical protocol unit without a unit parameter). Accordingly, `js/performanceService.js` strictly enforces the canonical catalog units (`km/h`, `s`, `cm`), rejects unsupported sprint/jump/unconverted velocity units, and never relabels values without conversion. Meanwhile, read-only history display (`js/athleteHistoryService.js` / `AthleteHistoryPanel.js`) renders whatever `unit` the backend returns (e.g. `mph` in `gemini-v1-fixtures.json` or `km/h` in staging) verbatim.
+2. **Pre-Bundle Staging Roster Rows (`scope_actions`):** Older pre-SDL-004B staging responses for `sdl_v5_authorized_roster` omit `scope_actions`. While `ATHLETE_V1_ENABLED = false`, pre-V1 workflows continue operating identically to baseline; once `ATHLETE_V1_ENABLED = true`, V1 official performance entry and correction fail closed unless `scope_actions` explicitly authorizes the action in a valid, authorized team scope.
 3. **Guardian Player Labels (`fetchVerifiedGuardianPlayers`):** `js/supabaseService.js` returns club-level player rows (`id`, `athlete_id`, `preferred_name`, `jersey`, `position`, `throws`, `bats`). When `ATHLETE_V1_ENABLED` is turned on after staging migration, `AthleteHistoryPanel` uses the authoritative `sdl_v5_guardian_athletes` + `sdl_v5_guardian_athlete_history` RPCs directly.
 
 ---
@@ -164,8 +164,8 @@ Before flipping `ATHLETE_V1_ENABLED = true` on hosted staging (`wvurolqbjhuckkkj
 
 ## 8. Rollback Instructions
 
-- **Instant Feature Rollback (Zero Schema Impact):** Keep or revert `ATHLETE_V1_ENABLED = false` in `js/config.js` to disable all V1 entry points immediately while preserving existing UX Live features.
-- **Full Branch Rollback:** Reset or revert target branch to baseline commit `eab1025932364b3a36b46f30efd6b4012d1c3a4e` (`git reset --hard eab1025932364b3a36b46f30efd6b4012d1c3a4e` on a test branch, or `git revert <commit>` without force-pushing shared branches).
+- **Static Feature-Flag Disable (Requires New Build or Deployment Rollback):** `ATHLETE_V1_ENABLED` is a static source constant compiled into the exported static Pages bundle (`dist-staging/js/config.js`), so changing the flag in Git does **not** take effect instantaneously on hosted environments. To disable V1 on a hosted Cloudflare Pages site after activation, either **restore the previous Cloudflare Pages deployment** (which had `ATHLETE_V1_ENABLED = false`) via Cloudflare Pages rollback, or **commit `ATHLETE_V1_ENABLED = false`, run a fresh static build (`npm run build:ux-live` / `npm run build:staging`), and deploy the new build**.
+- **Full Branch Rollback:** Revert the integration commits on the target branch (e.g. `git revert <commit>`) or restore the target branch to baseline commit `eab1025932364b3a36b46f30efd6b4012d1c3a4e` without force-pushing shared branches, then deploy the rebuilt static artifact.
 - **Backend Recovery:** Follow `backend/release/athlete/STAGING-BUNDLE.md` (`disable-history-reads.sql`, `disable-profile-writes.sql`, `disable-team-writes.sql`, `disable.sql`).
 
 ---

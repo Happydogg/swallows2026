@@ -8,6 +8,7 @@ export const ManagedRoster = {
     controller: { type: Object, required: true },
     staffController: { type: Object, default: null },
     clubAdminController: { type: Object, default: null },
+    athleteV1Enabled: { type: Boolean, default: false },
     avatarPhotos: { type: Object, default: () => ({}) },
     home: Boolean,
     scopeOnly: Boolean,
@@ -49,9 +50,12 @@ export const ManagedRoster = {
       managedPlayerId.value = '';
     });
 
+    const v1Enabled = Vue.computed(() =>
+      Boolean(props.athleteV1Enabled || props.controller.athleteV1Enabled?.value));
+
     return {
       search, managedPlayerId, visible, activeOrg, activeTeam, heroName,
-      settingsTargetTeam, toggleManage, canToggleTeam, openTeamFromHome
+      settingsTargetTeam, toggleManage, canToggleTeam, openTeamFromHome, v1Enabled
     };
   },
   template: `
@@ -513,7 +517,7 @@ export const ManagedRoster = {
               class="sdl-secondary px-4 py-2 text-xs font-semibold disabled:opacity-50">Refresh authorized roster</button>
           </div>
 
-          <form v-if="controller.teamProfileDraft?.value" @submit.prevent="controller.saveTeamProfile()"
+          <form v-if="v1Enabled && controller.teamProfileDraft?.value" @submit.prevent="controller.saveTeamProfile()"
             class="space-y-3 rounded-xl border border-cyan-500/50 bg-slate-900/80 p-4" aria-label="Edit team-specific jersey and position">
             <div class="flex items-start justify-between gap-2">
               <div>
@@ -583,7 +587,7 @@ export const ManagedRoster = {
             class="sdl-panel p-5 text-sm sdl-muted">No authorized teams or clubs are available.</p>
           <p v-else-if="!controller.rows.value.length" class="sdl-panel p-5 text-sm sdl-muted">No players in this authorized scope.</p>
           <template v-else>
-            <p v-if="!controller.teamId.value && controller.role.value === 'club_admin' && controller.teams.value.length > 1"
+            <p v-if="v1Enabled && !controller.teamId.value && controller.role.value === 'club_admin' && controller.teams.value.length > 1"
               class="sdl-inset px-3.5 py-2.5 text-xs text-slate-300">
               Select a specific team above to view and edit authoritative team-specific jerseys and positions.
             </p>
@@ -602,16 +606,16 @@ export const ManagedRoster = {
                     class="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
                     <span class="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-blue-950 font-mono text-sm font-black text-cyan-300">
                       <img v-if="avatarPhotos[row.id]" :src="avatarPhotos[row.id]" alt="" class="h-full w-full object-cover object-top" referrerpolicy="no-referrer" />
-                      <span v-else>{{ controller.teamId.value ? '#' + (row.jersey || '–') : (row.team_ids.length + 'T') }}</span>
+                      <span v-else>{{ !v1Enabled || controller.teamId.value ? '#' + (row.jersey || '–') : (row.team_ids.length + 'T') }}</span>
                     </span>
                     <span class="min-w-0 flex-1">
                       <span class="block truncate font-bold">{{ row.preferred_name || 'Player' }}</span>
                       <span class="block truncate text-xs sdl-muted">
-                        <span v-if="controller.teamId.value && avatarPhotos[row.id]" class="font-mono font-semibold">#{{ row.jersey || '–' }} · </span>
+                        <span v-if="(!v1Enabled || controller.teamId.value) && avatarPhotos[row.id]" class="font-mono font-semibold">#{{ row.jersey || '–' }} · </span>
                         {{ row.team_name || 'Club roster' }}
                       </span>
                       <span class="block truncate text-xs sdl-muted">
-                        <template v-if="controller.teamId.value">{{ row.position || 'Position not set' }} · {{ row.throws || '–' }}/{{ row.bats || '–' }}</template>
+                        <template v-if="!v1Enabled || controller.teamId.value">{{ row.position || 'Position not set' }} · {{ row.throws || '–' }}/{{ row.bats || '–' }}</template>
                         <template v-else>{{ row.team_ids.length }} team{{ row.team_ids.length === 1 ? '' : 's' }} · {{ row.throws || '–' }}/{{ row.bats || '–' }}</template>
                       </span>
                     </span>
@@ -641,7 +645,7 @@ export const ManagedRoster = {
                     </template>
                   </div>
                   <div class="flex flex-wrap gap-2 pt-1">
-                    <button v-if="controller.teamId.value && row.team_ids.includes(controller.teamId.value)" type="button"
+                    <button v-if="v1Enabled && controller.teamId.value && row.team_ids.includes(controller.teamId.value)" type="button"
                       :disabled="controller.writeBusy.value || controller.loading.value"
                       @click="controller.openTeamProfileEdit(row, controller.teamId.value)"
                       class="sdl-secondary px-3.5 py-2 text-xs font-semibold disabled:opacity-50">

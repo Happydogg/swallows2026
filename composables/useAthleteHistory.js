@@ -16,8 +16,8 @@ export function useAthleteHistory({
   onUnauthorized = null,
   onForbidden = null
 } = {}) {
-  const api = service || createAthleteHistoryService({ auth });
   const isEnabled = Vue.computed(() => Boolean(Vue.unref(enabled)));
+  const api = service || createAthleteHistoryService({ auth, athleteV1Enabled: () => isEnabled.value });
 
   const athletes = Vue.ref([]);
   const athletesNextAfter = Vue.ref(null);

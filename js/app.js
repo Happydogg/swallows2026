@@ -163,7 +163,7 @@ createApp({
       if (workspaceOptions.value.some(option => option.id === requestedWorkspace.value)) return requestedWorkspace.value;
       return workspaceOptions.value[0]?.id || 'member';
     });
-    const managedRoster = useManagedRoster({auth, mode: workspaceMode, onUpdated: () => {
+    const managedRoster = useManagedRoster({auth, mode: workspaceMode, athleteV1Enabled: ATHLETE_V1_ENABLED, onUpdated: () => {
       // A successful roster mutation invalidates cached player projections and photos.
       selectedPlayer.value = null;
       currentView.value = 'overview';

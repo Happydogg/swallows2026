@@ -1,6 +1,8 @@
+import { ATHLETE_V1_ENABLED } from '../js/config.js';
 import { createPerformanceService, measurementToday, validateMeasurement } from '../js/performanceService.js';
 
 const staffModes = ['admin','manager','coach'];
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const emptyForm = () => ({protocolId:'',value:'',date:measurementToday(),evidence:'',reason:''});
 
 // Each player and team panel owns its requests. Scope changes invalidate both
@@ -48,26 +50,55 @@ function usePerformanceScope(auth, scope) {
 
 export function usePerformanceWorkspace({
   auth, playerId, mode, context, onUpdated,
+  athleteV1Enabled = ATHLETE_V1_ENABLED,
   teamId = () => null,
+  teamAuthorized = null,
   canEnterOfficial = null,
   canCorrectOfficial = null,
-  service = createPerformanceService({auth})
+  service = null
 }) {
-  const scope = () => playerId() && mode() && context() ? JSON.stringify([playerId(),mode(),teamId()||'',context()]) : '';
+  const v1Enabled = Vue.computed(() => Boolean(typeof athleteV1Enabled === 'function' ? athleteV1Enabled() : Vue.unref(athleteV1Enabled)));
+  const api = service || createPerformanceService({ auth, athleteV1Enabled: () => v1Enabled.value });
+  const selectedTeamId = Vue.computed(() => {
+    if (!v1Enabled.value) return '';
+    const raw = teamId();
+    return typeof raw === 'string' && uuidPattern.test(raw) ? raw : '';
+  });
+  const hasAuthorizedTeam = Vue.computed(() => {
+    if (!v1Enabled.value) return true;
+    if (!selectedTeamId.value) return false;
+    if (typeof teamAuthorized === 'function') return Boolean(teamAuthorized(selectedTeamId.value));
+    return true;
+  });
+  const scope = () => playerId() && mode() && context()
+    ? JSON.stringify([playerId(), mode(), v1Enabled.value ? selectedTeamId.value : '', v1Enabled.value, context()])
+    : '';
   const {busy,error,notice,run,reset} = usePerformanceScope(auth,scope);
   const rows = Vue.ref([]), protocols = Vue.ref([]), form = Vue.ref(emptyForm());
   const ready = Vue.ref(false), correcting = Vue.ref(null);
   const unit = Vue.computed(()=>protocols.value.find(row=>row.id===form.value.protocolId)?.unit || '');
-  // Family workspace never gains official entry authority; server scope_actions refine staff UI visibility.
+  // Pre-V1 preserves existing staff mode checks.
+  // When V1 is enabled, official entry & correction fail CLOSED unless valid authorized team context
+  // AND explicit server-provided scope permissions are both present (Family workspace is never official).
   const official = Vue.computed(()=>{
     if (!staffModes.includes(mode())) return false;
-    if (typeof canEnterOfficial === 'function') return Boolean(canEnterOfficial());
-    return true;
+    if (!v1Enabled.value) return true;
+    if (!hasAuthorizedTeam.value) return false;
+    if (typeof canEnterOfficial !== 'function') return false;
+    return canEnterOfficial() === true;
   });
   const canCorrect = Vue.computed(()=>{
     if (!staffModes.includes(mode())) return false;
-    if (typeof canCorrectOfficial === 'function') return Boolean(canCorrectOfficial());
-    return true;
+    if (!v1Enabled.value) return true;
+    if (!hasAuthorizedTeam.value) return false;
+    if (typeof canCorrectOfficial !== 'function') return false;
+    return canCorrectOfficial() === true;
+  });
+  const canSubmit = Vue.computed(()=>{
+    if (!ready.value || busy.value) return false;
+    if (correcting.value) return canCorrect.value;
+    if (mode() === 'family') return !v1Enabled.value || hasAuthorizedTeam.value;
+    return official.value;
   });
   let attempt;
   function clearForm() {
@@ -79,8 +110,8 @@ export function usePerformanceWorkspace({
     return run(async signal=>{
       ready.value = false;
       rows.value = [];
-      const history = await service.history(playerId(),signal);
-      const catalog = await service.protocols(signal);
+      const history = await api.history(playerId(),signal);
+      const catalog = await api.protocols(signal);
       return {history,catalog};
     },({history,catalog})=>{
       rows.value = history;
@@ -99,22 +130,36 @@ export function usePerformanceWorkspace({
   function correct(row) {
     if (!ready.value || busy.value || !canCorrect.value || !rows.value.includes(row) ||
         row.status!=='approved' || row.superseded_by || !protocols.value.some(p=>p.id===row.protocol_id)) return;
+    if (v1Enabled.value && row.team_id && selectedTeamId.value && row.team_id !== selectedTeamId.value) return;
     clearForm();
     correcting.value = row;
     form.value = {protocolId:row.protocol_id,value:row.value,date:row.measurement_date,evidence:row.evidence || '',reason:''};
   }
   async function save() {
-    if (!ready.value || busy.value || (!official.value && mode()!=='family')) return;
+    if (!ready.value || busy.value) return;
+    const isCorrection = Boolean(correcting.value?.id);
+    if (isCorrection && !canCorrect.value) {
+      error.value = 'Official correction permission is not available in the selected team scope.';
+      return;
+    }
+    if (!isCorrection && mode() !== 'family' && !official.value) {
+      error.value = 'Official performance entry permission is not available in the selected team scope.';
+      return;
+    }
+    if (!isCorrection && v1Enabled.value && !hasAuthorizedTeam.value) {
+      error.value = 'Select an authorized team before submitting a measurement.';
+      return;
+    }
     let measurement;
     try { measurement = validateMeasurement(form.value,protocols.value,correcting.value); }
     catch (cause) { error.value = cause.message; return; }
     const player = playerId(), prior = correcting.value?.id, isOfficial = official.value;
-    const explicitTeam = teamId() || null;
+    const explicitTeam = v1Enabled.value ? selectedTeamId.value : null;
     const fingerprint = JSON.stringify([player,explicitTeam,prior,isOfficial,measurement]);
     if (attempt?.fingerprint !== fingerprint) attempt = {fingerprint,key:crypto.randomUUID()};
     let committed = false;
-    await run(signal=>prior ? service.correct(prior,measurement,attempt.key,signal)
-      : service.submit(player,measurement,isOfficial,attempt.key,signal,explicitTeam), result=>{
+    await run(signal=>prior ? api.correct(prior,measurement,attempt.key,signal)
+      : api.submit(player,measurement,isOfficial,attempt.key,signal,explicitTeam), result=>{
       committed = true;
       clearForm();
       notice.value = prior ? 'Official correction saved.' :
@@ -129,7 +174,7 @@ export function usePerformanceWorkspace({
     });
     if (committed && playerId()===player) await refresh();
   }
-  return {rows,protocols,form,ready,correcting,official,canCorrect,unit,busy,error,notice,refresh,clearForm,correct,save};
+  return {rows,protocols,form,ready,correcting,official,canCorrect,canSubmit,v1Enabled,selectedTeamId,hasAuthorizedTeam,unit,busy,error,notice,refresh,clearForm,correct,save};
 }
 
 export function usePerformanceReview({auth,teamAllowed,context,onUpdated,service=createPerformanceService({auth})}) {
