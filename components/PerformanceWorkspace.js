@@ -16,19 +16,52 @@ export const PerformanceWorkspace = {
     players:{type:Array,required:true},
     fixedPlayerId:{type:String,default:null},
     teams:{type:Array,default:()=>[]},
+    selectedTeamId:{type:String,default:''},
     organized:{type:Boolean,default:false}
   },
   emits:['updated'],
   setup(props,{emit}) {
-    const choice = Vue.ref(''), reviewTeam = Vue.ref(''), protocolField = Vue.ref(null);
+    const choice = Vue.ref(''), reviewTeam = Vue.ref(''), entryTeamId = Vue.ref(''), protocolField = Vue.ref(null);
     const playerId = Vue.computed(()=>{
       const id = props.fixedPlayerId ?? choice.value;
       return props.players.some(player=>player.id===id) ? id : '';
     });
+    const activePlayer = Vue.computed(()=>props.players.find(p=>p.id===playerId.value) || null);
+    const entryTeamOptions = Vue.computed(()=>{
+      const p = activePlayer.value;
+      if (!p) return [];
+      const ids = Array.isArray(p.team_ids) && p.team_ids.length ? p.team_ids : (p.team_id ? [p.team_id] : []);
+      if (!ids.length) return [];
+      const known = new Map(props.teams.map(t=>[t.id,t.name]));
+      return ids.map(id=>({id,name:known.get(id) || (p.team_id===id && p.team_name ? p.team_name : 'Assigned team')}));
+    });
+    const resolvedEntryTeamId = Vue.computed(()=>{
+      if (props.selectedTeamId && entryTeamOptions.value.some(t=>t.id===props.selectedTeamId)) return props.selectedTeamId;
+      if (entryTeamId.value && entryTeamOptions.value.some(t=>t.id===entryTeamId.value)) return entryTeamId.value;
+      if (entryTeamOptions.value.length === 1) return entryTeamOptions.value[0].id;
+      return props.selectedTeamId || '';
+    });
+    const canEnterOfficial = () => {
+      const actions = activePlayer.value?.scope_actions;
+      if (actions && typeof actions.enter_official_statistics === 'boolean') return actions.enter_official_statistics;
+      return true;
+    };
+    const canCorrectOfficial = () => {
+      const actions = activePlayer.value?.scope_actions;
+      if (actions && typeof actions.correct_official_statistics === 'boolean') return actions.correct_official_statistics;
+      return true;
+    };
     const context = () => !props.auth.authError.value && props.auth.authUser.value?.id;
     const onUpdated = id => emit('updated',id);
     const workspace = usePerformanceWorkspace({
-      auth:props.auth,mode:()=>props.mode,playerId:()=>playerId.value,context,onUpdated
+      auth:props.auth,
+      mode:()=>props.mode,
+      playerId:()=>playerId.value,
+      teamId:()=>resolvedEntryTeamId.value || null,
+      canEnterOfficial,
+      canCorrectOfficial,
+      context,
+      onUpdated
     });
     const teamAllowed = id => props.mode==='coach' && !!id && props.teams.some(team=>team.id===id);
     const review = usePerformanceReview({auth:props.auth,teamAllowed,context,onUpdated:id=>{
@@ -66,7 +99,11 @@ export const PerformanceWorkspace = {
         void Vue.nextTick(()=>protocolField.value?.focus?.());
       }
     }
-    return {...workspace,startCorrection,protocolField,playerId,choice,reviewTeam,section,sections,sectionBusy,chooseSection,inboxController:Vue.markRaw(review),
+    const teamLabelFor = id => {
+      if (!id) return 'Team unattributed';
+      return props.teams.find(t=>t.id===id)?.name || (activePlayer.value?.team_id===id ? activePlayer.value.team_name : 'Team');
+    };
+    return {...workspace,startCorrection,protocolField,playerId,choice,reviewTeam,entryTeamId,entryTeamOptions,resolvedEntryTeamId,teamLabelFor,section,sections,sectionBusy,chooseSection,inboxController:Vue.markRaw(review),
       inputClass,buttonClass,secondaryClass,statuses,today:measurementToday,
       earlier:row=>workspace.rows.value.find(item=>item.id===row.supersedes)};
   },
@@ -103,6 +140,12 @@ export const PerformanceWorkspace = {
         <h3 class="font-semibold">{{ correcting ? 'Correct official measurement' : (official ? 'Enter official measurement' : 'Submit for coach review') }}</h3>
         <fieldset :disabled="busy" class="space-y-3">
           <div class="grid gap-3 sm:grid-cols-2">
+            <label v-if="!correcting && entryTeamOptions.length > 1" class="text-sm font-semibold sm:col-span-2">Team context
+              <select v-model="entryTeamId" required :class="inputClass">
+                <option value="">Choose team for this measurement</option>
+                <option v-for="t in entryTeamOptions" :key="t.id" :value="t.id">{{ t.name }}</option>
+              </select>
+            </label>
             <label class="text-sm font-semibold sm:col-span-2">Measurement protocol
               <select ref="protocolField" v-model="form.protocolId" required :class="inputClass">
                 <option value="">Choose a protocol</option>
@@ -140,7 +183,7 @@ export const PerformanceWorkspace = {
               <h4 class="font-semibold">{{ row.protocol_label || row.protocol_id }}</h4>
               <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="row.superseded_by ? 'bg-slate-800 text-slate-300' : row.status==='approved' ? 'bg-emerald-950 text-emerald-200' : 'bg-slate-800 text-slate-200'">{{ row.superseded_by ? 'Superseded' : statuses[row.status] }}</span>
             </div>
-            <p class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><strong class="text-lg tabular-nums" :class="row.superseded_by ? 'text-slate-400 line-through' : 'text-white'">{{ row.value }} {{ row.unit }}</strong><span class="text-xs sdl-muted">{{ row.measurement_date }}</span></p>
+            <p class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><strong class="text-lg tabular-nums" :class="row.superseded_by ? 'text-slate-400 line-through' : 'text-white'">{{ row.value }} {{ row.unit }}</strong><span class="text-xs sdl-muted">{{ row.measurement_date }}</span><span class="text-xs sdl-muted">· {{ teamLabelFor(row.team_id) }}</span></p>
             <p v-if="row.evidence" class="whitespace-pre-wrap break-words text-sm sdl-muted">{{ row.evidence }}</p>
             <p v-if="row.review_note" class="whitespace-pre-wrap break-words text-sm text-cyan-200">Coach note: {{ row.review_note }}</p>
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -152,7 +195,7 @@ export const PerformanceWorkspace = {
                   <p v-for="(event,index) in row.history" :key="index" class="break-words">{{ event.action?.replaceAll('_',' ') }} · {{ event.at }}<span v-if="event.details?.reason || event.details?.note"> · {{ event.details.reason || event.details.note }}</span></p>
                 </div>
               </details>
-              <button v-if="official && row.status==='approved' && !row.superseded_by && protocols.some(p=>p.id===row.protocol_id)" type="button" class="sdl-secondary px-3 py-1.5 text-xs font-semibold" :disabled="busy" @click="startCorrection(row)">Correct official result</button>
+              <button v-if="canCorrect && row.status==='approved' && !row.superseded_by && protocols.some(p=>p.id===row.protocol_id)" type="button" class="sdl-secondary px-3 py-1.5 text-xs font-semibold" :disabled="busy" @click="startCorrection(row)">Correct official result</button>
             </div>
           </article>
         </div>

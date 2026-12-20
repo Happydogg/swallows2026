@@ -30,15 +30,21 @@ export function createManagedRosterAdminService({ auth, client = supabaseClient 
     const { data, error } = await request;
     if (signal?.aborted || !auth.isCurrentIdentity(identity)) throw cancelled();
     if (error) {
-      const status = ({ '42501':403, PGRST301:401, PT409:409, '22023':400 })[error.code] ||
+      const jerseyConflict = (name === 'sdl_v5_register_player' && error.code === '23505') ||
+        (['sdl_v5_set_team_jersey', 'sdl_v5_set_team_profile'].includes(name) && ['23505', 'PT409'].includes(error.code));
+      const status = jerseyConflict ? 409 : ({ '42501':403, PGRST301:401, PT409:409, '22023':400 })[error.code] ||
         (error.status === 401 || error.status === 403 || error.status === 409 ? error.status : 503);
-      const message = ({
+      const message = jerseyConflict
+        ? (name === 'sdl_v5_register_player'
+          ? 'Choose a different jersey for the selected team, then retry.'
+          : 'Jersey or team profile conflict (leading zeros such as 07 and 7 match on the same team). Refresh and choose another jersey or retry with latest values.')
+        : ({
         401:'Your session must be verified again.',
         403:'This account no longer has permission for the selected roster.',
         409:'The roster changed. Refresh it before making another change.',
         400:'The submitted roster information is invalid.'
       })[status] || 'The roster change could not be confirmed. Refresh before retrying.';
-      throw Object.assign(new Error(message), { status });
+      throw Object.assign(new Error(message), { status, code: error.code || '' });
     }
     return data;
   };
@@ -68,5 +74,34 @@ export function createManagedRosterAdminService({ auth, client = supabaseClient 
       p_player: playerId, p_team: teamId, p_add: add, p_reason: checkReason(reason)
     }, options.signal);
   };
-  return { registerPlayer, setRoster };
+  const setTeamJersey = async ({ role, organizationId, teamId, playerId, jersey, expectedJersey = null, reason }, options = {}) => {
+    authorizeScope({ role, organizationId, teamId });
+    if (!UUID.test(playerId || '')) throw scopeError();
+    const number = safeString(jersey);
+    if (!/^[0-9]{1,2}$/.test(number)) throw inputError('Enter a one- or two-digit jersey number (leading zeros preserved, e.g. 07).');
+    const expected = expectedJersey === null || expectedJersey === undefined ? null : safeString(expectedJersey);
+    if (expected !== null && !/^[0-9]{1,2}$/.test(expected)) throw inputError('Invalid expected jersey value.');
+    return rpc('sdl_v5_set_team_jersey', {
+      p_player: playerId, p_team: teamId, p_jersey: number, p_expected: expected, p_reason: checkReason(reason)
+    }, options.signal);
+  };
+  const setTeamProfile = async ({
+    role, organizationId, teamId, playerId, jersey, position = null,
+    expectedJersey = null, expectedPosition = null, reason
+  }, options = {}) => {
+    authorizeScope({ role, organizationId, teamId });
+    if (!UUID.test(playerId || '')) throw scopeError();
+    const number = safeString(jersey);
+    if (!/^[0-9]{1,2}$/.test(number)) throw inputError('Enter a one- or two-digit jersey number (leading zeros preserved, e.g. 07).');
+    const pos = position === null || position === undefined || safeString(position) === '' ? null : safeString(position);
+    if (pos !== null && pos.length > 60) throw inputError('Enter a position of up to 60 characters.');
+    const expJersey = expectedJersey === null || expectedJersey === undefined || safeString(expectedJersey) === '' ? null : safeString(expectedJersey);
+    if (expJersey !== null && !/^[0-9]{1,2}$/.test(expJersey)) throw inputError('Invalid expected jersey value.');
+    const expPos = expectedPosition === null || expectedPosition === undefined || safeString(expectedPosition) === '' ? null : safeString(expectedPosition);
+    return rpc('sdl_v5_set_team_profile', {
+      p_player: playerId, p_team: teamId, p_jersey: number, p_position: pos,
+      p_expected_jersey: expJersey, p_expected_position: expPos, p_reason: checkReason(reason)
+    }, options.signal);
+  };
+  return { registerPlayer, setRoster, setTeamJersey, setTeamProfile };
 }

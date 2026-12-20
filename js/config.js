@@ -15,3 +15,6 @@ export const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABAS
 
 // Enable only after the versioned backend is deployed AND its security checks pass.
 export const SUBMISSION_FEATURES_ENABLED = false;
+
+// Keep disabled on hosted environments until SDL-004B migrations and compatible Worker are authorized.
+export const ATHLETE_V1_ENABLED = false;

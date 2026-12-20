@@ -7,19 +7,92 @@ export function filterLinkedPlayers(players, guardianLinks) {
   return (players||[]).filter(p=>p?.athlete_id&&linked.has(p.athlete_id));
 }
 
-export function groupMyPlayers(players, guardianLinks, workspace=[]) {
+export function groupMyPlayers(players, guardianLinks, workspace=[], guardianAthletes=[]) {
   const linked=new Set((guardianLinks||[]).filter(g=>g?.status==='verified'&&g?.athlete_id).map(g=>g.athlete_id));
   const groups=new Map();
+  // Seed from authoritative permanent athlete_id list when available (one entry per athlete across clubs).
+  for(const a of (guardianAthletes||[])) {
+    if(!a?.athlete_id)continue;
+    if(linked.size && !linked.has(a.athlete_id))continue;
+    if(!groups.has(a.athlete_id))groups.set(a.athlete_id,{
+      athlete_id:a.athlete_id,
+      name:a.preferred_name||'My player',
+      profiles:[],
+      memberships:[]
+    });
+  }
   for(const p of (players||[])) {
     if(!p?.athlete_id||!linked.has(p.athlete_id))continue;
     if(!groups.has(p.athlete_id))groups.set(p.athlete_id,{athlete_id:p.athlete_id,name:p.preferred_name||'My player',profiles:[],memberships:[]});
     const card=groups.get(p.athlete_id);
-    if(!card.profiles.some(row=>row.id===p.id))card.profiles.push({clubLabel:workspace.find(w=>w.id===p.id&&w.is_guardian)?.organization_name||'Baseball profile',id:p.id,name:p.preferred_name||'My player',jersey:p.jersey??'--',position:p.position||'Not set',throws:p.throws||'--',bats:p.bats||'--'});
+    if(card.name==='My player'&&p.preferred_name)card.name=p.preferred_name;
+    const clubLabel=p.club_name||workspace.find(w=>w.id===p.id&&w.is_guardian)?.organization_name||'Club profile';
+    if(!card.profiles.some(row=>row.id===p.id))card.profiles.push({
+      clubLabel,
+      organization_id:p.organization_id||workspace.find(w=>w.id===p.id&&w.is_guardian)?.organization_id||null,
+      id:p.id,
+      athlete_id:p.athlete_id,
+      name:p.preferred_name||'My player',
+      jersey:p.jersey!=null&&String(p.jersey).trim()!==''?String(p.jersey).trim():'--',
+      position:p.position||'Not set',
+      throws:p.throws||'--',
+      bats:p.bats||'--',
+      team_id:p.team_id||null,
+      team_name:p.team_name||null,
+      photo_url:p.photo_url||''
+    });
     for(const w of workspace.filter(w=>w.id===p.id&&w.is_guardian)) {
-      if(!card.memberships.some(m=>m.organization_id===w.organization_id&&m.team_id===w.team_id))card.memberships.push({organization_id:w.organization_id,organization_name:w.organization_name||'Organization',team_id:w.team_id,team_name:w.team_name||'No active team'});
+      if(!card.memberships.some(m=>m.organization_id===w.organization_id&&m.team_id===w.team_id))card.memberships.push({
+        player_id:p.id,
+        organization_id:w.organization_id,
+        organization_name:w.organization_name||'Organization',
+        team_id:w.team_id,
+        team_name:w.team_name||'No active team',
+        jersey:w.jersey!=null?String(w.jersey):null,
+        position:w.position||null
+      });
+    }
+    if(p.team_id&&!card.memberships.some(m=>m.player_id===p.id&&m.team_id===p.team_id)) {
+      card.memberships.push({
+        player_id:p.id,
+        organization_id:p.organization_id||null,
+        organization_name:clubLabel,
+        team_id:p.team_id,
+        team_name:p.team_name||'Team',
+        jersey:p.jersey!=null&&String(p.jersey).trim()!==''?String(p.jersey).trim():null,
+        position:p.position||null
+      });
     }
   }
   return [...groups.values()];
+}
+
+// V1 History progression helper: deduplicates approved parent submissions that also produced
+// an official record (via explicit submission_id or session_id link) so the same measurement is counted once.
+export function deduplicateHistoryMeasurements(items=[]) {
+  if(!Array.isArray(items))return [];
+  const linkedSubmissionIds=new Set();
+  const linkedSessionMetricKeys=new Set();
+  for(const item of items) {
+    if(item?.kind!=='official')continue;
+    if(item.data?.submission_id)linkedSubmissionIds.add(item.data.submission_id);
+    if(item.data?.session_id&&item.data?.metric) {
+      linkedSessionMetricKeys.add(`${item.data.session_id}:${item.data.metric}`);
+    }
+  }
+  const result=[];
+  for(const item of items) {
+    if(!item||!item.kind||!item.id)continue;
+    if(item.kind==='parent') {
+      const sameSub=linkedSubmissionIds.has(item.id);
+      const sameSession=item.data?.session_id&&item.data?.metric&&linkedSessionMetricKeys.has(`${item.data.session_id}:${item.data.metric}`);
+      if(item.data?.status==='approved'&&(sameSub||sameSession))continue;
+    }
+    if(item.kind==='official'||item.kind==='parent'||item.kind==='measurement') {
+      result.push(item);
+    }
+  }
+  return result;
 }
 
 export function coachTeams(roster,workspace=[]) {

@@ -57,7 +57,14 @@ import { AvatarManager } from '../components/AvatarManager.js';
 import { useAvatarManager } from '../composables/useAvatarManager.js';
 import { publicAvatarOrFallback } from './avatarService.js';
 import { InviteOnboarding } from '../components/InviteOnboarding.js';
-import {SUPABASE_URL,SUPABASE_ANON_KEY,supabaseClient} from './config.js';
+import {SUPABASE_URL,SUPABASE_ANON_KEY,supabaseClient,ATHLETE_V1_ENABLED} from './config.js';
+import {createPrivateMediaService} from './privateMediaService.js';
+import {useAthleteHistory} from '../composables/useAthleteHistory.js';
+import {useAdditionalEnrollment} from '../composables/useAdditionalEnrollment.js';
+import {useProfileApproval} from '../composables/useProfileApproval.js';
+import {AthleteHistoryPanel} from '../components/AthleteHistoryPanel.js';
+import {AdditionalEnrollmentPanel} from '../components/AdditionalEnrollmentPanel.js';
+import {ProfileApprovalPanel} from '../components/ProfileApprovalPanel.js';
 import {createGuardianOnboardingService} from './guardianOnboardingService.js';
 import {useGuardianInvitation} from '../composables/useGuardianInvitation.js';
 import {AccountLegalPanel} from '../components/AccountLegalPanel.js';
@@ -79,7 +86,7 @@ const { createApp, ref, onMounted, onUnmounted, markRaw, computed } = Vue;
 createApp({
   components: {
     PilotWorkspace, PerformanceInbox, LoginLanding, AppShell, CoachHome, ParentHome, StatsHub, AuthorizedStatsBoard, StagingDataBrowser, AvatarManager, InviteOnboarding, GuardianInvitationCenter, AccountFamilyPanel, AccountLegalPanel, AppHeader, TeamOverview, CoachTeamRoster, PlayerFormModal, PlayerProfile, PrivateMediaPanel, MediaConsentPanel, MediaPublicationPanel, ClubhouseMediaPanel, SubmissionWorkspace, ClubEnrollmentAdmin,
-    SessionFormModal, UploadVideoModal, ArAnalyzerModal, ManagedRoster, StaffManagementPanel, StaffInvitationsPanel, PlatformAdminWorkspace, PerformanceWorkspace, ActionCenter, VideoReviewInbox, VideoLibrary, CoachBatchUpload, TeamCrest
+    SessionFormModal, UploadVideoModal, ArAnalyzerModal, ManagedRoster, StaffManagementPanel, StaffInvitationsPanel, PlatformAdminWorkspace, PerformanceWorkspace, ActionCenter, VideoReviewInbox, VideoLibrary, CoachBatchUpload, TeamCrest, AthleteHistoryPanel, AdditionalEnrollmentPanel, ProfileApprovalPanel
   },
   setup() {
     const savedLang = localStorage.getItem('swallows_lang');
@@ -306,6 +313,34 @@ createApp({
     const parentRecentUpdates = useParentRecentUpdates({
       auth, familyPlayers, workspaceMode, activeTab, mediaOriginAllowed
     });
+    const historyMediaService = markRaw(createPrivateMediaService({ auth }));
+    const athleteHistory = useAthleteHistory({
+      auth,
+      workspaceMode,
+      enabled: ATHLETE_V1_ENABLED,
+      mediaService: historyMediaService,
+      onUnauthorized: () => { void auth.reloadMemberships(); }
+    });
+    const additionalEnrollment = useAdditionalEnrollment({
+      auth,
+      enabled: ATHLETE_V1_ENABLED,
+      onEnrollmentApproved: () => { void refreshManagedContext(); },
+      onTransferCompleted: () => { void auth.reloadMemberships(); },
+      onUnauthorized: () => { void auth.reloadMemberships(); }
+    });
+    const profileApproval = useProfileApproval({
+      auth,
+      enabled: ATHLETE_V1_ENABLED,
+      onUnauthorized: () => { void auth.reloadMemberships(); }
+    });
+    const openFamilyHistory = () => {
+      navigateTab('team');
+      if (ATHLETE_V1_ENABLED && workspaceMode.value === 'family') {
+        void athleteHistory.loadAthletes().then(ok => {
+          if (ok && athleteHistory.selectedAthleteId.value) void athleteHistory.loadHistory();
+        });
+      }
+    };
     const changeWorkspace = async requested => {
       if (!workspaceOptions.value.some(option => option.id === requested) || requested === workspaceMode.value || !canLeaveBatch()) return;
       clearWorkspaceState();
@@ -752,6 +787,9 @@ createApp({
       avatarManager.reset();
       statsBoard.reset();
       parentRecentUpdates.reset();
+      athleteHistory.reset();
+      additionalEnrollment.reset();
+      profileApproval.reset();
       submissionWorkspace.reset();
       enrollmentAdmin.reset();
       pilotWorkspace.reset();
@@ -800,7 +838,7 @@ createApp({
     const signInAndLoad = () => auth.signIn();
     const signOutAndClear = () => {initialInvitation='';registration.reset();invitationEntryStatus.value='';return auth.signOut();};
     onMounted(() => auth.initializeAuth());
-    onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();guardianInvitation.reset();registration.reset();platformAdmin.clear();parentRecentUpdates.reset();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
+    onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();guardianInvitation.reset();registration.reset();platformAdmin.clear();parentRecentUpdates.reset();athleteHistory.dispose();additionalEnrollment.dispose();profileApproval.dispose();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
 
     return {
       currentLang, t, saveLanguage, loading, isSaving, currentView, overviewTab, activeTab, workspaceMode, familyPlayers, visibleStagingPlayers, coachRosterDisplay, mediaOriginAllowed, statsFamilyCards: submissionWorkspace.cards, navigateTab, changeWorkspace, pendingInvitation, invitationEntryStatus, dismissInvitePrompt, onboardingVideoResult, auth02Available:AUTH02_LEGAL_READ_ACCEPTED, guardianService, registration:markRaw(registration), guardianInvitation:markRaw(guardianInvitation), searchQuery,
@@ -823,6 +861,9 @@ createApp({
       videos:markRaw(videos),videoDestinations,videoRoster,batchPage,batchAllowed,changeVideoStaff,changeVideoReview,changeVideoTeamView,
       reviewScope,reviewQueue:markRaw(reviewQueue),actionCenterItems,actionCenterStatus,openActionCenter,
       statsBoardController: markRaw(statsBoard), parentRecentUpdates: markRaw(parentRecentUpdates), performancePlayers, performanceReviewTeams, refreshPerformanceHistory,
+      athleteV1Enabled: ATHLETE_V1_ENABLED, athleteHistoryController: markRaw(athleteHistory),
+      additionalEnrollmentController: markRaw(additionalEnrollment), profileApprovalController: markRaw(profileApproval),
+      openFamilyHistory,
        avatarController: markRaw(avatarManager),
       managedRosterController: markRaw(managedRoster), managedStaffController: markRaw(managedStaff),
       clubAdminController: markRaw(clubAdmin), managedClubName,

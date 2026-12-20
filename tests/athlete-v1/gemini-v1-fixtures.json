@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "account_context": {"version": 1,"user_id": "00000000-0000-4000-8000-000000000120","roles": ["guardian"],"organizations": [],"teams": [],"direct_memberships": {"organizations": [],"teams": [],"guardian_links": 1},"platform": {"view": false,"export": false,"sensitive_write": false}},
+  "guardian_athletes": {
+    "version": 1,
+    "items": [
+      {"athlete_id": "00000000-0000-4000-8000-000000000101","preferred_name": "Riley Example"}
+    ],
+    "next_after": null
+  },
+  "additional_enrollment": {"request": "00000000-0000-4000-8000-000000000121","preview": {"team_id": "00000000-0000-4000-8000-000000000108","preferred_name": "Riley Example","expires_at": "2026-12-27T04:00:00+00:00"},"approval": "00000000-0000-4000-8000-000000000105"},
+  "managed_roster": {"version": 1,"role": "club_admin","rows": [{"id": "00000000-0000-4000-8000-000000000104","organization_id": "00000000-0000-4000-8000-000000000102","team_ids": ["00000000-0000-4000-8000-000000000107"],"preferred_name": "Riley Example","bats": "R","throws": "R","jersey": "19","position": "OF","scope_actions": {"read_private_statistics": true,"enter_official_statistics": true,"correct_official_statistics": true,"review_parent_statistics": false,"issue_guardian_invitation": true}}],"next_after": null},
+  "team_a_profile": {"player_id": "00000000-0000-4000-8000-000000000104","team_id": "00000000-0000-4000-8000-000000000106","preferred_name": "Riley Example","bats": "R","throws": "R","jersey": "07","position": "P","club_profile": {"preferred_name": "Riley Example","bats": "R","throws": "R"},"club_approved": true,"team_profile": {"assignment_id": "00000000-0000-4000-8000-000000000114","jersey": "07","position": "P"},"team_approved": true,"approved": true,"team_selection_required": false,"jersey_requires_team_review": false},
+  "team_b_profile": {"player_id": "00000000-0000-4000-8000-000000000104","team_id": "00000000-0000-4000-8000-000000000107","preferred_name": "Riley Example","bats": "R","throws": "R","jersey": "19","position": "OF","club_profile": {"preferred_name": "Riley Example","bats": "R","throws": "R"},"club_approved": true,"team_profile": {"assignment_id": "00000000-0000-4000-8000-000000000113","jersey": "19","position": "OF"},"team_approved": false,"approved": false,"team_selection_required": false,"jersey_requires_team_review": false},
+  "official_write": {"id": "00000000-0000-4000-8000-000000000112","status": "approved","revision": 1},
+  "history_page_one": {
+    "version": 1,
+    "athlete_id": "00000000-0000-4000-8000-000000000101",
+    "items": [
+      {"kind": "video","id": "00000000-0000-4000-8000-000000000109","date": "2026-11-20","occurred_at": "2026-11-20T03:00:00+00:00","player_id": "00000000-0000-4000-8000-000000000104","organization_id": "00000000-0000-4000-8000-000000000102","club_name": "Example Club","team_id": null,"team_name": null,"season_id": null,"data": {"category": "batting","status": "approved","source_kind": "parent","enrollment_id": "00000000-0000-4000-8000-000000000117","date_source": "submitted_at","recording_date": null,"private_playback": true,"shared_team_id": "00000000-0000-4000-8000-000000000106"}},
+      {"kind": "parent","id": "00000000-0000-4000-8000-000000000112","date": "2026-11-19","occurred_at": null,"player_id": "00000000-0000-4000-8000-000000000105","organization_id": "00000000-0000-4000-8000-000000000103","club_name": "Example Academy","team_id": "00000000-0000-4000-8000-000000000108","team_name": "Academy","season_id": null,"data": {"status": "approved","protocol_id": "exit-radar-v1","metric": "exit_velo","unit": "mph","value": 73,"submitted_at": "2026-11-19T07:50:00+00:00","submitted_by_you": true,"reviewed_at": "2026-11-19T08:05:00+00:00","revision": 1,"session_id": "00000000-0000-4000-8000-000000000111","enrollment_id": "00000000-0000-4000-8000-000000000115","supersedes": null,"superseded_by": null}},
+      {"kind": "official","id": "00000000-0000-4000-8000-000000000110","date": "2026-11-19","occurred_at": null,"player_id": "00000000-0000-4000-8000-000000000105","organization_id": "00000000-0000-4000-8000-000000000103","club_name": "Example Academy","team_id": "00000000-0000-4000-8000-000000000108","team_name": "Academy","season_id": null,"data": {"metric": "exit_velo","value": 73,"protocol_id": "exit-radar-v1","unit": "mph","session_id": "00000000-0000-4000-8000-000000000111","submission_id": "00000000-0000-4000-8000-000000000112","enrollment_id": "00000000-0000-4000-8000-000000000115","approved_at": "2026-11-19T08:05:00+00:00","invalidated_at": null,"status": "official"}},
+      {"kind": "membership","id": "00000000-0000-4000-8000-000000000113","date": "2026-10-05","occurred_at": null,"player_id": "00000000-0000-4000-8000-000000000104","organization_id": "00000000-0000-4000-8000-000000000102","club_name": "Example Club","team_id": "00000000-0000-4000-8000-000000000107","team_name": "U12","season_id": null,"data": {"status": "active","start_date": "2026-10-05","end_date": null,"jersey": "19","position": "OF"}},
+      {"kind": "membership","id": "00000000-0000-4000-8000-000000000114","date": "2026-10-01","occurred_at": null,"player_id": "00000000-0000-4000-8000-000000000104","organization_id": "00000000-0000-4000-8000-000000000102","club_name": "Example Club","team_id": "00000000-0000-4000-8000-000000000106","team_name": "U10","season_id": null,"data": {"status": "active","start_date": "2026-10-01","end_date": null,"jersey": "07","position": "P"}}
+    ],
+    "next_cursor": {"version": 1,"filters": {"athlete": "00000000-0000-4000-8000-000000000101","club": null,"team": null,"from": null,"to": null,"types": ["enrollment","growth","measurement","membership","official","parent","video"]},"date": "2026-10-01","kind": "membership","id": "00000000-0000-4000-8000-000000000114"}
+  },
+  "errors": {"scope": {"code": "42501","message": "Athlete history denied"},"normalized_jersey": {"code": "PT409","message": "Roster or jersey conflict"},"cursor": {"code": "22023","message": "Invalid history cursor"}},
+  "transfer": {"request": "00000000-0000-4000-8000-000000000122","guardian_approval": false,"destination_completion": true},
+  "history_page_one_args": {"p_athlete": "00000000-0000-4000-8000-000000000101","p_limit": 5},
+  "history_page_two": {
+    "version": 1,
+    "athlete_id": "00000000-0000-4000-8000-000000000101",
+    "items": [
+      {"kind": "membership","id": "00000000-0000-4000-8000-000000000118","date": "2026-09-14","occurred_at": null,"player_id": "00000000-0000-4000-8000-000000000105","organization_id": "00000000-0000-4000-8000-000000000103","club_name": "Example Academy","team_id": "00000000-0000-4000-8000-000000000108","team_name": "Academy","season_id": null,"data": {"status": "active","start_date": "2026-09-14","end_date": null,"jersey": "07","position": null}},
+      {"kind": "enrollment","id": "00000000-0000-4000-8000-000000000115","date": "2026-09-14","occurred_at": "2026-09-14T09:45:00+00:00","player_id": "00000000-0000-4000-8000-000000000105","organization_id": "00000000-0000-4000-8000-000000000103","club_name": "Example Academy","team_id": null,"team_name": null,"season_id": null,"data": {"status": "active","started_at": "2026-09-14T09:45:00+00:00","ended_at": null}},
+      {"kind": "measurement","id": "00000000-0000-4000-8000-000000000116","date": "2026-08-15","occurred_at": null,"player_id": "00000000-0000-4000-8000-000000000104","organization_id": "00000000-0000-4000-8000-000000000102","club_name": "Example Club","team_id": null,"team_name": null,"season_id": null,"data": {"metrics": {"attack_angle": 8},"status": "unattested"}},
+      {"kind": "growth","id": "00000000-0000-4000-8000-000000000116","date": "2026-08-15","occurred_at": null,"player_id": "00000000-0000-4000-8000-000000000104","organization_id": "00000000-0000-4000-8000-000000000102","club_name": "Example Club","team_id": null,"team_name": null,"season_id": null,"data": {"height_cm": 148,"weight_kg": 40,"revision": 1,"recorded_role": "guardian"}},
+      {"kind": "enrollment","id": "00000000-0000-4000-8000-000000000117","date": "2026-08-01","occurred_at": "2026-08-01T09:45:00+00:00","player_id": "00000000-0000-4000-8000-000000000104","organization_id": "00000000-0000-4000-8000-000000000102","club_name": "Example Club","team_id": null,"team_name": null,"season_id": null,"data": {"status": "active","started_at": "2026-08-01T09:45:00+00:00","ended_at": null}}
+    ],
+    "next_cursor": null
+  }
+}

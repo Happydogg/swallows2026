@@ -91,7 +91,16 @@ export async function fetchManagedRoster(context, { role, organizationId, teamId
     return { id: row.id, preferred_name: text(row.preferred_name), jersey: typeof row.jersey==='number' ? String(row.jersey) : text(row.jersey),
       position: text(row.position), throws: text(row.throws), bats: text(row.bats),
       organization_id: organizationId, team_ids: [...new Set(teamIds)],
-      team_name: teams.filter(team => teamIds.includes(team.id)).map(team => team.name).join(', ') };
+      team_name: teams.filter(team => teamIds.includes(team.id)).map(team => team.name).join(', '),
+      ...(row.scope_actions && typeof row.scope_actions === 'object' ? {
+        scope_actions: {
+          read_private_statistics: row.scope_actions.read_private_statistics === true,
+          enter_official_statistics: row.scope_actions.enter_official_statistics === true,
+          correct_official_statistics: row.scope_actions.correct_official_statistics === true,
+          review_parent_statistics: row.scope_actions.review_parent_statistics === true,
+          issue_guardian_invitation: row.scope_actions.issue_guardian_invitation === true
+        }
+      } : {}) };
   });
   if (data.next_after !== null && (rows.length !== limit || !validId(data.next_after) ||
       data.next_after !== rows[rows.length - 1]?.id || data.next_after === after)) throw invalid();

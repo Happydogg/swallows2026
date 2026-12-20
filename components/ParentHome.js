@@ -38,15 +38,45 @@ export const ParentHome = {
     accountEmail: { type: String, default: '' },
     recentUpdates: { type: Array, default: () => [] },
     recentUpdatesLoading: { type: Boolean, default: false },
-    mediaAvailable: { type: Boolean, default: false }
+    mediaAvailable: { type: Boolean, default: false },
+    athleteV1Enabled: { type: Boolean, default: false }
   },
-  emits: ['navigate', 'edit-photo', 'open-video', 'open-profile'],
+  emits: ['navigate', 'edit-photo', 'open-video', 'open-profile', 'open-history'],
   setup(props, { emit }) {
     const selectedChildId = Vue.ref('all');
     const failedPhotos = Vue.reactive({});
 
-    Vue.watch(() => props.players, list => {
-      if (selectedChildId.value !== 'all' && !(list || []).some(p => p.id === selectedChildId.value)) {
+    // Group linked club player profiles by permanent athlete_id so one athlete enrolled
+    // in multiple clubs/teams appears once in Family selection while preserving club profiles.
+    const athleteCards = Vue.computed(() => {
+      const grouped = new Map();
+      for (const player of (props.players || [])) {
+        if (!player) continue;
+        const key = player.athlete_id || player.id;
+        if (!grouped.has(key)) {
+          grouped.set(key, {
+            ...player,
+            selectionKey: key,
+            athlete_id: player.athlete_id || null,
+            clubProfiles: [],
+            clubLabels: [],
+            playerIds: []
+          });
+        }
+        const entry = grouped.get(key);
+        if (!entry.photo_url && player.photo_url) entry.photo_url = player.photo_url;
+        if (!entry.playerIds.includes(player.id)) {
+          entry.playerIds.push(player.id);
+          entry.clubProfiles.push(player);
+        }
+        const label = [player.club_name, player.team_name].filter(Boolean).join(' · ') || player.team_name || player.club_name;
+        if (label && !entry.clubLabels.includes(label)) entry.clubLabels.push(label);
+      }
+      return [...grouped.values()];
+    });
+
+    Vue.watch(athleteCards, list => {
+      if (selectedChildId.value !== 'all' && !(list || []).some(p => p.selectionKey === selectedChildId.value || p.id === selectedChildId.value)) {
         selectedChildId.value = 'all';
       }
     });
@@ -57,17 +87,17 @@ export const ParentHome = {
     });
 
     const visiblePlayers = Vue.computed(() => {
-      const list = props.players || [];
+      const list = athleteCards.value;
       if (selectedChildId.value === 'all') return list;
-      return list.filter(p => p.id === selectedChildId.value);
+      return list.filter(p => p.selectionKey === selectedChildId.value || p.id === selectedChildId.value);
     });
 
     const filteredUpdates = Vue.computed(() => {
       const updates = props.recentUpdates || [];
-      const list = selectedChildId.value === 'all'
-        ? updates
-        : updates.filter(u => u.playerId === selectedChildId.value);
-      return list.slice(0, 4);
+      if (selectedChildId.value === 'all') return updates.slice(0, 4);
+      const active = athleteCards.value.find(p => p.selectionKey === selectedChildId.value || p.id === selectedChildId.value);
+      const allowedPlayerIds = new Set(active ? active.playerIds : [selectedChildId.value]);
+      return updates.filter(u => allowedPlayerIds.has(u.playerId)).slice(0, 4);
     });
 
     const childNamesSummary = Vue.computed(() => {
@@ -86,6 +116,10 @@ export const ParentHome = {
     });
 
     function playerMeta(player) {
+      if (player?.clubProfiles?.length > 1) {
+        const clubCount = `${player.clubProfiles.length} clubs`;
+        return player.clubLabels?.length ? `${clubCount} · ${player.clubLabels.join(' / ')}` : clubCount;
+      }
       const parts = [];
       if (player?.team_name) parts.push(player.team_name);
       if (player?.position) parts.push(player.position);
@@ -107,7 +141,7 @@ export const ParentHome = {
     }
 
     return {
-      selectedChildId, failedPhotos, greetingHeading, visiblePlayers,
+      selectedChildId, failedPhotos, athleteCards, greetingHeading, visiblePlayers,
       filteredUpdates, childNamesSummary, playerGridClass,
       playerInitials, firstNameOf, playerMeta, openUpdate, markPhotoFailed
     };
@@ -123,22 +157,22 @@ export const ParentHome = {
         </div>
 
         <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <!-- Multi-Child Filter (Default: All Kids; scales cleanly for 2, 3, 4+ kids) -->
-          <div v-if="players.length > 1"
+          <!-- Multi-Child Filter (Keyed by permanent athlete_id; 1 pill per athlete across clubs) -->
+          <div v-if="athleteCards.length > 1"
             class="sd-chip-bar flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1"
             role="group" aria-label="Filter by child">
             <button type="button" @click="selectedChildId = 'all'" :aria-pressed="selectedChildId === 'all'"
               :class="selectedChildId === 'all' ? 'sd-chip-active font-bold' : 'sd-chip-idle font-medium'"
               class="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs transition-colors">
               <svg class="h-3.5 w-3.5 text-[#8ad66b]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              <span>All Kids ({{ players.length }})</span>
+              <span>All Kids ({{ athleteCards.length }})</span>
             </button>
-            <button v-for="child in players" :key="'filter-' + child.id" type="button"
-              @click="selectedChildId = child.id" :aria-pressed="selectedChildId === child.id"
-              :class="selectedChildId === child.id ? 'sd-chip-active font-bold' : 'sd-chip-idle font-medium'"
+            <button v-for="child in athleteCards" :key="'filter-' + child.selectionKey" type="button"
+              @click="selectedChildId = child.selectionKey" :aria-pressed="selectedChildId === child.selectionKey"
+              :class="selectedChildId === child.selectionKey ? 'sd-chip-active font-bold' : 'sd-chip-idle font-medium'"
               class="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition-colors">
-              <img v-if="child.photo_url && !failedPhotos[child.id]" :src="child.photo_url" :alt="child.preferred_name || 'Player'"
-                referrerpolicy="no-referrer" @error="markPhotoFailed(child.id)"
+              <img v-if="child.photo_url && !failedPhotos[child.selectionKey]" :src="child.photo_url" :alt="child.preferred_name || 'Player'"
+                referrerpolicy="no-referrer" @error="markPhotoFailed(child.selectionKey)"
                 class="h-5 w-5 rounded-full object-cover object-top border border-white/20">
               <span v-else aria-hidden="true" class="flex h-5 w-5 items-center justify-center rounded-full bg-[#103857] text-[10px] font-bold text-[#8ad66b]">{{ playerInitials(child.preferred_name) }}</span>
               <span>{{ firstNameOf(child.preferred_name) }}</span>
@@ -163,30 +197,32 @@ export const ParentHome = {
       </div>
 
       <template v-else>
-        <!-- Scalable Equal My Players Strip (2-per-row mobile, 3-per-row desktop) -->
+        <!-- Scalable Equal My Players Strip (1 card per permanent athlete_id) -->
         <section aria-label="My Players" :class="playerGridClass" class="grid gap-2.5 sm:gap-4">
-          <article v-for="player in visiblePlayers" :key="player.id"
+          <article v-for="player in visiblePlayers" :key="player.selectionKey"
             class="sd-glass-card rounded-2xl p-3 sm:p-4 backdrop-blur-xl flex flex-col justify-between gap-3">
             <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div class="flex items-center justify-between gap-2 sm:justify-start sm:gap-3 min-w-0">
-                <img v-if="player.photo_url && !failedPhotos[player.id]" :src="player.photo_url"
-                  :alt="player.preferred_name || 'Player'" referrerpolicy="no-referrer" @error="markPhotoFailed(player.id)"
+                <img v-if="player.photo_url && !failedPhotos[player.selectionKey]" :src="player.photo_url"
+                  :alt="player.preferred_name || 'Player'" referrerpolicy="no-referrer" @error="markPhotoFailed(player.selectionKey)"
                   class="h-10 w-10 sm:h-11 sm:w-11 rounded-full object-cover object-top border border-[#8ad66b]/40 shrink-0">
                 <span v-else aria-hidden="true"
                   class="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full bg-[#103857] border border-[#8ad66b]/40 text-xs font-extrabold text-[#8ad66b]">
                   {{ playerInitials(player.preferred_name) }}
                 </span>
 
-                <!-- Mobile jersey pill top-right -->
+                <!-- Mobile jersey/club pill top-right -->
                 <span class="sm:hidden rounded-full bg-[#103857] border border-white/10 px-2 py-0.5 text-[10px] font-bold text-[#8ad66b]">
-                  #{{ player.jersey || '–' }}
+                  {{ player.clubProfiles.length > 1 ? player.clubProfiles.length + ' clubs' : '#' + (player.jersey || '–') }}
                 </span>
 
-                <!-- Desktop name + jersey + team -->
+                <!-- Desktop name + jersey/clubs + team -->
                 <div class="hidden sm:block min-w-0">
                   <div class="flex items-center gap-1.5">
                     <h2 class="text-sm font-bold text-white truncate">{{ player.preferred_name || 'Player' }}</h2>
-                    <span class="rounded-full bg-[#103857] px-2 py-0.5 text-[10px] font-bold text-[#8ad66b] shrink-0">#{{ player.jersey || '–' }}</span>
+                    <span class="rounded-full bg-[#103857] px-2 py-0.5 text-[10px] font-bold text-[#8ad66b] shrink-0">
+                      {{ player.clubProfiles.length > 1 ? player.clubProfiles.length + ' clubs' : '#' + (player.jersey || '–') }}
+                    </span>
                   </div>
                   <p class="mt-0.5 flex items-center gap-1.5 text-xs text-slate-300 truncate">
                     <team-crest v-if="player.team_name" :name="player.team_name" size="xs"></team-crest>
@@ -369,12 +405,18 @@ export const ParentHome = {
             <section class="sd-glass-inset rounded-2xl p-4 flex items-center justify-between gap-3" aria-label="Family privacy and consent">
               <div class="min-w-0">
                 <p class="text-xs font-bold text-white">Family, Privacy &amp; Consent</p>
-                <p class="mt-0.5 text-[11px] text-slate-300">Private by default · {{ players.length }} {{ players.length === 1 ? 'child' : 'children' }} linked</p>
+                <p class="mt-0.5 text-[11px] text-slate-300">Private by default · {{ athleteCards.length }} {{ athleteCards.length === 1 ? 'child' : 'children' }} linked</p>
               </div>
-              <button type="button" @click="$emit('navigate', 'me')"
-                class="sd-cta-ghost shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors">
-                Manage
-              </button>
+              <div class="flex shrink-0 items-center gap-1.5">
+                <button v-if="athleteV1Enabled" type="button" @click="$emit('open-history')"
+                  class="sd-family-pill shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition-colors">
+                  History
+                </button>
+                <button type="button" @click="$emit('navigate', 'me')"
+                  class="sd-cta-ghost shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors">
+                  Manage
+                </button>
+              </div>
             </section>
           </div>
         </div>

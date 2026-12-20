@@ -2,7 +2,12 @@
 import { supabaseClient } from './config.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const units = { exit_velo:'km/h', throwing_velo:'km/h', sprint_time:'s', broad_jump:'cm' };
+const allowedUnits = {
+  exit_velo: ['km/h', 'mph'],
+  throwing_velo: ['km/h', 'mph'],
+  sprint_time: ['s', 'ms'],
+  broad_jump: ['cm', 'm', 'in']
+};
 const statuses = ['pending', 'approved', 'rejected', 'correction_requested'];
 
 function identifier(value) {
@@ -52,10 +57,11 @@ export function createPerformanceService({auth,client=supabaseClient}) {
     if (!Array.isArray(rows) || rows.length > 100 || rows.some(row => !row ||
       !uuid.test(row.id ?? '') || !uuid.test(row.player_id ?? '') || !statuses.includes(row.status) ||
       !Number.isSafeInteger(row.revision) || (args.p_player && row.player_id !== args.p_player) ||
-      (args.p_status === 'pending' && row.status !== 'pending'))) {
+      (args.p_status === 'pending' && row.status !== 'pending') ||
+      (args.p_team && row.team_id != null && row.team_id !== args.p_team))) {
       throw new Error('The performance response did not match the selected scope.');
     }
-    const fields = ['id','player_id','preferred_name','protocol_id','protocol_label','unit','value',
+    const fields = ['id','player_id','team_id','preferred_name','protocol_id','protocol_label','unit','value',
       'measurement_date','status','source_kind','revision','evidence','review_note','supersedes','superseded_by','can_review'];
     return rows.map(row=>({
       ...Object.fromEntries(fields.map(field=>[field,row[field]])),
@@ -77,17 +83,19 @@ export function createPerformanceService({auth,client=supabaseClient}) {
       const data = await rpc('sdl_004_pilot_workspace',undefined,signal);
       if (!Array.isArray(data?.protocols) || !data.protocols.length ||
           data.protocols.some(row => !row || typeof row.id !== 'string' || typeof row.label !== 'string' ||
-            !Object.hasOwn(units,row.metric) || units[row.metric] !== row.unit) ||
+            !Object.hasOwn(allowedUnits, row.metric) || !allowedUnits[row.metric].includes(row.unit)) ||
           new Set(data.protocols.map(row => row.id)).size !== data.protocols.length) {
         throw new Error('The active measurement protocols are unavailable.');
       }
-      return data.protocols.map(({id,label,unit})=>({id,label,unit}));
+      return data.protocols.map(({id,label,unit,metric})=>({id,label,unit,metric}));
     },
     history:(player,signal)=>records({p_player:identifier(player),p_status:'all'},signal),
     queue:(team,signal)=>records({p_team:identifier(team),p_status:'pending'},signal),
-    submit:(player,measurement,official,key,signal)=>receipt('sdl_004_pilot_submit_performance',{
-      ...measurement,p_player:identifier(player),p_official:official,p_key:identifier(key)
-    },signal,official ? 'approved' : 'pending'),
+    submit:(player,measurement,official,key,signal,teamId=null)=>receipt(
+      teamId === null ? 'sdl_004_pilot_submit_performance' : 'sdl_004_pilot_submit_team_performance',{
+        ...measurement,p_player:identifier(player),p_official:official,p_key:identifier(key),
+        ...(teamId === null ? {} : {p_team:identifier(teamId)})
+      },signal,official ? 'approved' : 'pending'),
     correct:(prior,measurement,key,signal)=>receipt('sdl_v5_correct_official',{
       ...measurement,p_prior:identifier(prior),p_request:identifier(key)
     },signal,'approved'),
