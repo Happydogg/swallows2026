@@ -205,3 +205,42 @@ test('disable preserves completed enrollments, jersey history and index enforcem
   assert.equal(execute("SELECT to_regclass('public.ptm_team_jersey_normalized_key') IS NOT NULL;"),'t');
   assert.equal(JSON.parse(as(adminA,roster(clubA,teamA2))).rows.find(row => row.id===player).jersey,'12');
 });
+
+test('legacy grouping keeps identity and team history, with a fallback inside the existing club', () => {
+  const repair = setup('../../supabase/migrations/20261220131013_sdl004b_legacy_player_roster.sql');
+  const existingPlayer = execute(`
+    SELECT p.id FROM public.players p JOIN public.sdl_club_enrollments e
+      ON e.athlete_id=p.athlete_id AND e.organization_id=p.organization_id AND e.status='active'
+    WHERE NOT EXISTS (SELECT FROM public.player_team_memberships m
+      WHERE m.player_id=p.id AND m.status='active' AND m.end_date IS NULL);
+  `);
+  const previous = execute(`SELECT e.id || ':' || e.generation FROM public.sdl_club_enrollments e
+    JOIN public.players p ON p.athlete_id=e.athlete_id AND e.organization_id=p.organization_id WHERE p.id='${existingPlayer}';`);
+  execute(`
+    INSERT INTO public.athletes(id) VALUES ('${uuid(60)}'),('${uuid(61)}'),('${uuid(62)}');
+    INSERT INTO public.players(id,athlete_id,preferred_name,jersey) VALUES
+      ('${uuid(43)}','${uuid(61)}','Legacy fixture two','93'),('${uuid(44)}','${uuid(62)}','Legacy fixture three','94');
+  `);
+  assert.throws(() => execute(repair), /cohort differs/);
+  assert.equal(execute("SELECT count(*) FROM public.organizations WHERE slug='legacy-players-club';"),'0');
+  execute(`UPDATE public.players SET athlete_id='${uuid(60)}' WHERE id='${uuid(42)}';`);
+  execute(repair);
+  assert.equal(execute(`
+    SELECT count(*) FROM public.players p
+    JOIN public.organizations o ON o.id=p.organization_id AND o.slug='legacy-players-club'
+    JOIN public.sdl_club_enrollments e ON e.athlete_id=p.athlete_id AND e.organization_id=o.id
+    JOIN public.player_team_memberships m ON m.player_id=p.id AND m.organization_id=o.id
+    JOIN public.teams t ON t.id=m.team_id AND t.slug='legacy-players'
+    WHERE m.status='active' AND m.end_date IS NULL AND m.jersey=p.jersey AND NOT e.recording_storage_authorized;
+  `),'3');
+  assert.equal(execute(`SELECT athlete_id FROM public.players WHERE id='${uuid(42)}';`),uuid(60));
+  assert.equal(execute(`SELECT e.id || ':' || e.generation FROM public.sdl_club_enrollments e
+    JOIN public.players p ON p.athlete_id=e.athlete_id AND e.organization_id=p.organization_id WHERE p.id='${existingPlayer}';`),previous);
+  assert.equal(execute(`SELECT count(*) FROM public.player_team_memberships m JOIN public.teams t ON t.id=m.team_id
+    WHERE m.player_id='${existingPlayer}' AND m.organization_id='${clubA}'
+      AND ((t.slug='legacy-roster' AND m.end_date IS NULL) OR (m.team_id='${teamA2}' AND m.end_date IS NOT NULL));`),'2');
+  assert.equal(execute(`SELECT count(*) FROM public.players WHERE organization_id IS NULL;`),'0');
+  assert.equal(execute("SELECT count(*) FROM sdl_rbac_v5.events WHERE action='legacy_player_assigned';"),'4');
+  assert.equal(execute(`SELECT count(*) FROM public.team_memberships m JOIN public.teams t ON t.id=m.team_id
+    WHERE t.slug IN ('legacy-players','legacy-roster');`),'0');
+});
