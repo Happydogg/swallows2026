@@ -52,10 +52,11 @@ export function createPerformanceService({auth,client=supabaseClient}) {
     if (!Array.isArray(rows) || rows.length > 100 || rows.some(row => !row ||
       !uuid.test(row.id ?? '') || !uuid.test(row.player_id ?? '') || !statuses.includes(row.status) ||
       !Number.isSafeInteger(row.revision) || (args.p_player && row.player_id !== args.p_player) ||
-      (args.p_status === 'pending' && row.status !== 'pending'))) {
+      (args.p_status === 'pending' && row.status !== 'pending') ||
+      (args.p_team && row.team_id != null && row.team_id !== args.p_team))) {
       throw new Error('The performance response did not match the selected scope.');
     }
-    const fields = ['id','player_id','preferred_name','protocol_id','protocol_label','unit','value',
+    const fields = ['id','player_id','team_id','preferred_name','protocol_id','protocol_label','unit','value',
       'measurement_date','status','source_kind','revision','evidence','review_note','supersedes','superseded_by','can_review'];
     return rows.map(row=>({
       ...Object.fromEntries(fields.map(field=>[field,row[field]])),
@@ -85,9 +86,11 @@ export function createPerformanceService({auth,client=supabaseClient}) {
     },
     history:(player,signal)=>records({p_player:identifier(player),p_status:'all'},signal),
     queue:(team,signal)=>records({p_team:identifier(team),p_status:'pending'},signal),
-    submit:(player,measurement,official,key,signal)=>receipt('sdl_004_pilot_submit_performance',{
-      ...measurement,p_player:identifier(player),p_official:official,p_key:identifier(key)
-    },signal,official ? 'approved' : 'pending'),
+    submit:(player,measurement,official,key,signal,teamId=null)=>receipt(
+      teamId === null ? 'sdl_004_pilot_submit_performance' : 'sdl_004_pilot_submit_team_performance', {
+        ...measurement,p_player:identifier(player),p_official:official,p_key:identifier(key),
+        ...(teamId === null ? {} : {p_team:identifier(teamId)})
+      },signal,official ? 'approved' : 'pending'),
     correct:(prior,measurement,key,signal)=>receipt('sdl_v5_correct_official',{
       ...measurement,p_prior:identifier(prior),p_request:identifier(key)
     },signal,'approved'),

@@ -1,7 +1,7 @@
 // Final pilot RPC facade. All authorization is repeated in PostgreSQL using the caller JWT.
 export const PILOT_REVISION='sdl004-final-pilot-v1';
 const projection=(row,fields)=>Object.fromEntries(fields.map(k=>[k,row?.[k]??null]));
-const performanceFields=['id','player_id','preferred_name','protocol_id','metric','unit','protocol_label','distance_m','value','measurement_date','status','source_kind','revision','evidence','evidence_video_id','review_note','recorded_by','reviewed_by','created_at','supersedes','superseded_by','can_review'];
+const performanceFields=['id','player_id','team_id','preferred_name','protocol_id','metric','unit','protocol_label','distance_m','value','measurement_date','status','source_kind','revision','evidence','evidence_video_id','review_note','recorded_by','reviewed_by','created_at','supersedes','superseded_by','can_review'];
 const growthFields=['id','measurement_date','height_cm','weight_kg','revision','recorded_by','recorded_role'];
 const number=(v)=>{if((typeof v!=='number'&&typeof v!=='string')||v===''||!Number.isFinite(Number(v)))throw Error('Invalid number');return Number(v);};
 export function canonicalMeasurement(value,unit,kind){
@@ -34,7 +34,11 @@ export async function pilotWorkflowRoute({request,url,path,contract,call,validId
    if(path==='/v2/onboarding/players')return send('invitation_players',{p_org:id(url.searchParams.get('organization_id'))},items(['id','preferred_name']));
    if(path==='/v2/staff/contacts')return send('contacts',{p_team:id(url.searchParams.get('team_id')),p_purpose:url.searchParams.get('purpose')},items(['player_id','preferred_name','parent_phone','given_names','last_name','dob','registration_number']));
    if(path==='/v2/performance/review')return send('performance',{p_team:id(url.searchParams.get('team_id')),p_status:url.searchParams.get('status')||'pending'},items(performanceFields,100,history));
-   if(p){id(p[1]);if(p[2]==='baseball-profile')return send('baseball_profile',{p_player:p[1]},r=>projection(r,['player_id','preferred_name','jersey','position','throws','bats','approved']));if(p[2]==='growth')return send('growth',{p_player:p[1]},items(growthFields,200,row=>({history:row.history?.map(h=>projection(h,['revision','previous','height_cm','weight_kg','measurement_date','reason','recorded_by','recorded_role','at']))??[]})));
+   if(p){id(p[1]);if(p[2]==='baseball-profile'){
+     const team=url.searchParams.get('team_id');
+     const args=team===null?{p_player:p[1]}:{p_player:p[1],p_team:id(team)};
+     return send(team===null?'baseball_profile':'team_baseball_profile',args,r=>projection(r,['player_id','preferred_name','team_id','jersey','jersey_requires_team_review','position','throws','bats','approved']));
+    }if(p[2]==='growth')return send('growth',{p_player:p[1]},items(growthFields,200,row=>({history:row.history?.map(h=>projection(h,['revision','previous','height_cm','weight_kg','measurement_date','reason','recorded_by','recorded_role','at']))??[]})));
     if(p[2]==='performance')return send('performance',{p_player:p[1]},items(performanceFields,100,history));
     if(p[2]==='family')return send('family',{p_player:p[1]},r=>projection(r,['player_id','preferred_name','given_names','last_name','dob','parent_phone','registration_number']));
     return send('coach_statistics',{p_player:p[1]},items(['id','player_id','session_date','exit_velo','throwing_velo','sprint_time','broad_jump','control_exit_velo','attack_angle','height_cm','weight_kg'],200));
@@ -59,7 +63,9 @@ export async function pilotWorkflowRoute({request,url,path,contract,call,validId
   if(p?.[2]==='performance'||a?.[2]==='correction'){
    if(!Object.hasOwn(protocols,b.protocol_id))throw Error();const common={p_protocol:b.protocol_id,p_value:canonicalMeasurement(b.value,b.unit,protocols[b.protocol_id]),p_date:b.date,p_evidence:b.evidence};
    if(a)return send('correct_performance',{...common,p_id:id(a[1]),p_revision:b.revision},()=>({updated:true}));
-   return send('submit_performance',{...common,p_player:id(p[1]),p_key:id(b.request_key),p_official:b.official??false,p_video:b.video_id==null?null:id(b.video_id),p_supersedes:b.supersedes==null?null:id(b.supersedes)},r=>projection(r,['id','status','revision']));
+   const args={...common,p_player:id(p[1]),p_key:id(b.request_key),p_official:b.official??false,p_video:b.video_id==null?null:id(b.video_id),p_supersedes:b.supersedes==null?null:id(b.supersedes)};
+   if(b.team_id!=null)args.p_team=id(b.team_id);
+   return send(b.team_id==null?'submit_performance':'submit_team_performance',args,r=>projection(r,['id','status','revision']));
   }
   if(a?.[2]==='review')return send('review_performance',{p_id:id(a[1]),p_decision:b.decision,p_note:b.note??'',p_revision:b.revision},()=>({updated:true}));
   return json({error:'Not found'},404,origin);

@@ -73,17 +73,43 @@ CREATE TRIGGER sdl_sync_legacy_jersey AFTER UPDATE OF jersey ON public.players
   FOR EACH ROW WHEN (OLD.jersey IS DISTINCT FROM NEW.jersey)
   EXECUTE FUNCTION sdl_rbac_v5.sync_legacy_jersey();
 
+CREATE FUNCTION sdl_rbac_v5.clubhouse_jersey(p_player uuid) RETURNS text
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT CASE count(DISTINCT m.jersey)
+    WHEN 0 THEN p.jersey WHEN 1 THEN min(m.jersey) ELSE NULL END
+  FROM public.players p
+  LEFT JOIN public.player_team_memberships m ON m.player_id=p.id AND m.organization_id=p.organization_id
+    AND m.status='active' AND m.end_date IS NULL
+    AND EXISTS (SELECT FROM public.teams t WHERE t.id=m.team_id AND t.organization_id=m.organization_id AND t.status='active')
+  WHERE p.id=p_player
+  GROUP BY p.jersey;
+$$;
+
 CREATE FUNCTION sdl_rbac_v5.invalidate_team_jersey_approval() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  review_action text;
+  review_jersey text;
 BEGIN
-  IF NEW.status = 'active' AND NEW.end_date IS NULL AND
-     ((TG_OP = 'UPDATE' AND OLD.jersey IS DISTINCT FROM NEW.jersey)
-      OR (TG_OP = 'INSERT' AND EXISTS (SELECT 1 FROM public.players p WHERE p.id = NEW.player_id AND p.jersey <> NEW.jersey))) THEN
-    PERFORM public.sdl_004_pilot_audit(NEW.player_id, NEW.organization_id, 'baseball_profile_changed', NEW.player_id, '{}'::jsonb);
+  IF NEW.status <> 'active' OR NEW.end_date IS NOT NULL THEN
+    RETURN NEW;
   END IF;
+  IF TG_OP = 'INSERT' OR OLD.status <> 'active' OR OLD.end_date IS NOT NULL THEN
+    -- A same-club move inserts a row with the same reviewed jersey.
+    SELECT e.action,e.details->'profile'->>'jersey' INTO review_action,review_jersey
+      FROM public.sdl_pilot_events e WHERE e.target=NEW.player_id
+        AND e.action IN ('baseball_profile_approved','baseball_profile_revoked','baseball_profile_changed')
+      ORDER BY e.event_order DESC LIMIT 1;
+    IF review_action IS DISTINCT FROM 'baseball_profile_approved' OR review_jersey IS NOT DISTINCT FROM NEW.jersey THEN
+      RETURN NEW;
+    END IF;
+  ELSIF OLD.jersey IS NOT DISTINCT FROM NEW.jersey THEN
+    RETURN NEW;
+  END IF;
+  PERFORM public.sdl_004_pilot_audit(NEW.player_id, NEW.organization_id, 'baseball_profile_changed', NEW.player_id, '{}'::jsonb);
   RETURN NEW;
 END $$;
-CREATE TRIGGER sdl_invalidate_team_jersey_approval AFTER INSERT OR UPDATE OF jersey ON public.player_team_memberships
+CREATE TRIGGER sdl_invalidate_team_jersey_approval AFTER INSERT OR UPDATE OF jersey, status, end_date ON public.player_team_memberships
   FOR EACH ROW EXECUTE FUNCTION sdl_rbac_v5.invalidate_team_jersey_approval();
 
 CREATE FUNCTION public.sdl_v5_set_team_jersey(p_player uuid, p_team uuid, p_jersey text, p_expected text, p_reason text)
@@ -318,7 +344,7 @@ END $$;
 
 REVOKE ALL ON FUNCTION
   sdl_rbac_v5.preserve_player_identity(), sdl_rbac_v5.seed_team_jersey(), sdl_rbac_v5.sync_legacy_jersey(),
-  sdl_rbac_v5.invalidate_team_jersey_approval(),
+  sdl_rbac_v5.invalidate_team_jersey_approval(), sdl_rbac_v5.clubhouse_jersey(uuid),
   sdl_rbac_v5.additional_club_source_valid(sdl_rbac_v5.additional_club_requests), sdl_rbac_v5.revoke_additional_club_on_unlink()
 FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION
@@ -341,7 +367,11 @@ BEGIN
    ('public.sdl_004_clubhouse_roster(uuid)','b155d4deb608221b6ec8bcfc47fe2875'),
    ('public.sdl_004_coach_roster()','944fb62911f8ae7f968b8a368079f18c'),
    ('public.sdl_v5_approve_transfer(uuid,text,text,text)','390a5f962f80ae86dedd7fc88623003d'),
-   ('public.sdl_v5_authorized_roster(text,uuid,uuid,uuid,integer)','c34ec56c417ba6c79dd3e8feb8d06398')
+   ('public.sdl_v5_authorized_roster(text,uuid,uuid,uuid,integer)','c34ec56c417ba6c79dd3e8feb8d06398'),
+   ('public.sdl_004_pilot_baseball_profile(uuid)','4eb8bc3557cc209743d33eda6279f353'),
+   ('public.sdl_004_pilot_approve_profile(uuid,boolean)','eab20387d50179db1fa9ade59b275659'),
+   ('public.sdl_v5_edit_profile(uuid,jsonb,jsonb,text,uuid)','587bb05cdd3b1f87822755e0ba46575f'),
+   ('public.sdl_004_pilot_profile_approved(uuid)','6b5c2d09f9154adc39d3ec9687802aab')
    ) d(signature,body_md5)
    LEFT JOIN pg_catalog.pg_proc p ON p.oid = to_regprocedure(d.signature)
    WHERE md5(p.prosrc) IS DISTINCT FROM d.body_md5
@@ -516,6 +546,115 @@ BEGIN
   'next_after',CASE WHEN (SELECT count(*) FROM page)>p_limit THEN (SELECT id FROM visible ORDER BY id DESC LIMIT 1) ELSE NULL END) INTO result;
  IF p_role='platform_admin' THEN INSERT INTO sdl_rbac_v5.events(actor,action,organization_id,team_id,reason) VALUES(auth.uid(),'authorized_roster_view',p_organization,p_team,'Platform current roster discovery'); END IF;
  RETURN result;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.sdl_004_pilot_profile_approved(p_player uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+ SELECT coalesce((SELECT ev.action='baseball_profile_approved' AND ev.details->>'enrollment_generation'=e.generation::text
+   AND ev.details->'profile'->>'jersey'=sdl_rbac_v5.clubhouse_jersey(p.id)
+ FROM public.players p JOIN public.sdl_club_enrollments e ON e.id=public.sdl_004_statistics_enrollment(p.id)
+ JOIN LATERAL(SELECT * FROM public.sdl_pilot_events WHERE target=p.id AND action IN('baseball_profile_approved','baseball_profile_revoked','baseball_profile_changed') ORDER BY event_order DESC LIMIT 1)ev ON true
+ WHERE p.id=p_player),false);
+$function$;
+
+CREATE OR REPLACE FUNCTION public.sdl_004_pilot_baseball_profile(p_player uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE number text;
+BEGIN
+ IF NOT public.sdl_004_pilot_can_measure(p_player)THEN RAISE EXCEPTION 'Not authorized' USING ERRCODE='42501';END IF;
+ number:=sdl_rbac_v5.clubhouse_jersey(p_player);
+ RETURN(SELECT jsonb_build_object('player_id',id,'preferred_name',preferred_name,'jersey',number,'jersey_requires_team_review',number IS NULL,'position',position,'throws',throws,'bats',bats,'approved',public.sdl_004_pilot_profile_approved(id))FROM public.players WHERE id=p_player);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.sdl_004_pilot_approve_profile(p_player uuid, p_approved boolean)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE p public.players%ROWTYPE;e public.sdl_club_enrollments%ROWTYPE;number text;BEGIN
+ SELECT * INTO p FROM public.players WHERE id=p_player FOR UPDATE;
+ IF NOT public.sdl_004_session_active() OR NOT public.sdl_004_coach_for((SELECT auth.uid()),p_player)THEN RAISE EXCEPTION 'Assigned coach required' USING ERRCODE='42501';END IF;
+ SELECT * INTO e FROM public.sdl_club_enrollments WHERE id=public.sdl_004_statistics_enrollment(p_player)FOR SHARE;
+ IF e.id IS NULL OR p_approved IS NULL THEN RAISE EXCEPTION 'Active enrollment and explicit approval required' USING ERRCODE='22023';END IF;
+ number:=sdl_rbac_v5.clubhouse_jersey(p_player);
+ IF p_approved AND number IS NULL THEN
+   RAISE EXCEPTION 'Multiple team jerseys require a team-scoped review' USING ERRCODE='PT409';
+ END IF;
+ PERFORM public.sdl_004_pilot_audit(p.id,p.organization_id,CASE WHEN p_approved THEN 'baseball_profile_approved' ELSE 'baseball_profile_revoked' END,p.id,
+ jsonb_build_object('enrollment_generation',e.generation,'profile',jsonb_build_object('preferred_name',p.preferred_name,'jersey',number,'position',p.position,'throws',p.throws,'bats',p.bats)));
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.sdl_v5_edit_profile(p_player uuid, p_fields jsonb, p_expected jsonb, p_reason text, p_case uuid DEFAULT NULL::uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE p public.players;old_fields jsonb;k text;v text;registration boolean;eid bigint;team_count integer;effective_jersey text;
+BEGIN
+ SELECT * INTO p FROM public.players WHERE id=p_player FOR UPDATE;
+ IF p.id IS NULL OR NOT sdl_rbac_v5.active_actor() THEN RAISE EXCEPTION 'Access denied' USING ERRCODE='42501'; END IF;
+ IF jsonb_typeof(p_fields) IS DISTINCT FROM 'object' OR p_fields='{}' OR jsonb_typeof(p_expected) IS DISTINCT FROM 'object'
+ OR pg_column_size(p_fields)>2048 OR pg_column_size(p_expected)>2048 THEN RAISE EXCEPTION 'Invalid update' USING ERRCODE='22023'; END IF;
+ registration:=p_fields ?| ARRAY['given_names','last_name','dob','hkll_reg_no'];
+ IF p_case IS NOT NULL THEN
+   IF NOT sdl_rbac_v5.is_platform_admin() THEN RAISE EXCEPTION 'Case denied' USING ERRCODE='42501'; END IF;
+   UPDATE sdl_rbac_v5.verified_cases SET used_at=now() WHERE id=p_case AND action='private_correction' AND target_id=p.id
+   AND scope_id=p.organization_id AND used_at IS NULL AND expires_at>now();
+   IF NOT FOUND THEN RAISE EXCEPTION 'Verified case required' USING ERRCODE='42501'; END IF;
+ ELSIF registration THEN
+   IF NOT (sdl_rbac_v5.has_player_role(p.id,'club_admin') OR EXISTS(SELECT 1 FROM public.player_team_memberships pm
+   WHERE pm.player_id=p.id AND pm.organization_id=p.organization_id AND pm.status='active' AND pm.start_date<=CURRENT_DATE AND pm.end_date IS NULL
+   AND public.sdl_004_statistics_enrollment(p.id) IS NOT NULL AND sdl_rbac_v5.has_team_staff_role(pm.team_id,'manager')
+   AND public.sdl_004_pilot_permission(p.organization_id,pm.team_id,'registration_contacts'))) THEN
+   RAISE EXCEPTION 'Registration authority required' USING ERRCODE='42501'; END IF;
+ ELSIF NOT public.sdl_004_pilot_can_measure(p.id) THEN RAISE EXCEPTION 'Baseball profile access denied' USING ERRCODE='42501'; END IF;
+ IF p_fields ? 'jersey' THEN
+   SELECT count(*), min(m.jersey) INTO team_count,effective_jersey
+     FROM public.player_team_memberships m
+     WHERE m.player_id=p.id AND m.organization_id=p.organization_id AND m.status='active' AND m.end_date IS NULL;
+   IF team_count>1 THEN RAISE EXCEPTION 'Choose a team to change this jersey' USING ERRCODE='PT409'; END IF;
+ END IF;
+ old_fields:='{}';
+ FOR k IN SELECT jsonb_object_keys(p_fields) LOOP
+  v:=p_fields->>k;
+  IF NOT (k=ANY(CASE WHEN registration THEN ARRAY['given_names','last_name','dob','hkll_reg_no']
+       ELSE ARRAY['preferred_name','jersey','position','throws','bats'] END))
+  OR jsonb_typeof(p_fields->k)<>'string' OR length(btrim(v)) NOT BETWEEN 1 AND 120 OR v ~ '[[:cntrl:]]'
+  OR (k='jersey' AND v !~ '^[0-9]{1,2}$') OR (k IN ('throws','bats') AND v NOT IN ('L','R','S','B'))
+  OR (k='dob' AND (v !~ '^\d{4}-\d{2}-\d{2}$' OR v::date>CURRENT_DATE OR v::date<'1900-01-01')) THEN
+    RAISE EXCEPTION 'Invalid profile field' USING ERRCODE='22023'; END IF;
+  old_fields:=old_fields||jsonb_build_object(k,CASE WHEN k='jersey' AND team_count=1 THEN to_jsonb(effective_jersey) ELSE to_jsonb(p)->k END);
+ END LOOP;
+ IF old_fields<>p_expected THEN RAISE EXCEPTION 'Profile changed' USING ERRCODE='PT409'; END IF;
+ UPDATE public.players SET preferred_name=coalesce(p_fields->>'preferred_name',preferred_name),
+ jersey=CASE WHEN team_count=1 AND effective_jersey=p_fields->>'jersey' THEN jersey
+             ELSE coalesce(p_fields->>'jersey',jersey) END,
+ position=coalesce(p_fields->>'position',position),throws=coalesce(p_fields->>'throws',throws),bats=coalesce(p_fields->>'bats',bats),
+ given_names=coalesce(p_fields->>'given_names',given_names),last_name=coalesce(p_fields->>'last_name',last_name),
+ dob=coalesce((p_fields->>'dob')::date,dob),hkll_reg_no=coalesce(p_fields->>'hkll_reg_no',hkll_reg_no) WHERE id=p.id;
+ IF team_count=1 THEN
+   -- The desired jersey can equal the profile seed even when the assignment differs.
+   UPDATE public.player_team_memberships SET jersey=p_fields->>'jersey'
+   WHERE player_id=p.id AND organization_id=p.organization_id AND status='active' AND end_date IS NULL
+     AND jersey IS DISTINCT FROM p_fields->>'jersey';
+ END IF;
+ INSERT INTO sdl_rbac_v5.events(actor,action,organization_id,player_id,target_id,reason)
+ VALUES(auth.uid(),CASE WHEN registration THEN 'registration_changed' ELSE 'baseball_profile_changed' END,p.organization_id,p.id,p_case,p_reason) RETURNING id INTO eid;
+ -- Only baseball fields have an additional historical copy. Keep legal identity out of ordinary audit projections.
+ IF NOT registration THEN INSERT INTO sdl_rbac_v5.profile_revisions VALUES(eid,old_fields,p_fields); END IF;
 END;
 $function$;
 

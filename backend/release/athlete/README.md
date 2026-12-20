@@ -1,6 +1,6 @@
 # SDL-004B | Additional club enrollment and team jerseys
 
-**Candidate only.** Base is `task/sdl-004-calendar-staging-release` at `09d099dde14446aa1fa9db385c6526dc8f344548`. Its Calendar and PA lineage matches the read-only staging ledger. Compared the relevant deployed functions with v5/v5.1 source and used the deployed definitions for the five in-place compatibility changes. The migration checks their body digests before commit.
+**Candidate only.** The initial enrollment and jersey work started at `09d099dde14446aa1fa9db385c6526dc8f344548`. The follow-up branch is based on `06944bae596f344dcca6f430d535bce96e5039c6`. See [FIX-01 acceptance and team authorization](P0-JERSEY-RBAC.md) for the current release checkpoint. The migrations check the reviewed staging function digests before replacing definitions.
 
 ## Decisions and rollout checks
 
@@ -8,7 +8,7 @@
 - A verified guardian authorizes from their current, unrestricted source team membership and provides a destination-specific preferred name. The guardian shares the opaque request UUID privately with the destination Club Admin. The destination admin sees only the chosen name, destination team and expiry. Approval requires a distinct actor and rechecks the active guardian relationship, exact source roster and enrollment generation, and destination club authority. A pending authorization lasts seven days, can be revoked, and is consumed once. A private unique index and row locks serialize duplicates. Unlinking a guardian invalidates their outstanding requests even after re-verification. Closed requests retain their audit references and clear the submitted name. Expired requests are inaccessible and are cleared when replaced.
 - Approval inserts a club-specific player with the existing athlete ID, a fresh destination enrollment and its first team assignment. It leaves source enrollments, memberships, player records, statistics and consent untouched. It copies no profile data from the source. Destination consent and recording permissions follow existing independent flows. The existing parent-team trigger handles verified guardian access.
 - Jersey identity belongs to `player_team_memberships`. The index compares integer-normalized values within a team for open active assignments, including future starts. Team reads preserve the supplied text. Backfill copies the current profile number into open active assignments only. Pre-existing historical memberships retain an unknown team jersey. Ending an assignment frees the number and preserves that row's jersey.
-- Existing registration and roster RPC signatures still work. `players.jersey` is the legacy club profile value and the seed for new assignments when no explicit team jersey is supplied. A legacy jersey edit updates the sole open active assignment, if any. Multiple open assignments require an explicit team. In-club transfers carry the source assignment's number. Cross-club transfers keep their existing approval and departure semantics. Team-scoped roster, Coach roster and Clubhouse reads use the assignment number. Club-wide lists and the legacy unscoped CSV path were left as-is. A team jersey change invalidates existing roster profile approval through the same audit path as a legacy jersey edit.
+- Existing registration and roster RPC signatures still work. `players.jersey` is the legacy club profile value and the seed for new assignments when no explicit team jersey is supplied. A legacy jersey edit compares against the sole open active assignment and updates it, including when the requested value equals the profile seed. A no-op leaves the legacy profile value and approval intact. Multiple open assignments require an explicit team. In-club transfers carry the source assignment's number. Cross-club transfers keep their existing approval and departure semantics. Team-scoped roster, Coach roster and Clubhouse reads use the assignment number. Club-wide lists and the legacy unscoped CSV path were left as-is. A change to the effective jersey invalidates existing roster profile approval through the same audit path as a legacy jersey edit. In-club transfers that carry an already reviewed jersey preserve approval. The current Clubhouse preview and approval use the same effective jersey as the roster. When active teams have different jersey text, the legacy club-wide preview returns `jersey: null` and `jersey_requires_team_review: true`. The server then refuses a new positive club-wide approval. The team-scoped roster still displays each team's number. No team-scoped approval policy is introduced by this change.
 
 ## Authenticated RPCs
 
@@ -27,11 +27,11 @@ Run against a fresh disposable PostgreSQL instance with no network.
 ```sh
 docker run --detach --rm --name sdl004b-pg --network none --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c listen_addresses=''
 docker exec sdl004b-pg pg_isready
-SDL004B_TEST_CONTAINER=sdl004b-pg node --test tests/athlete-enrollment/run.mjs
+SDL004B_TEST_CONTAINER=sdl004b-pg node --test tests/athlete-enrollment/run.mjs tests/athlete-enrollment/client.test.mjs
 docker stop sdl004b-pg
 ```
 
-Observed 7/7 native tests passed, including concurrent PostgreSQL sessions, duplicate-data migration stop, transfer and registration, private-scope denial, and compatibility rollback. The existing consent, enrollment administration, parent statistics, final pilot and Calendar suites passed 70/70 on the release base with the migration tested separately by the native harness. The v5 foundation and operations suites passed 14/14 on their pinned reference branch `fa6d24b6f236575708bda9a9f5e9c63a27d95b4f`. They exercised existing registration, consent, transfer and revocation on that baseline.
+FIX-01 passed 11/11 native cases and 3/3 mocked client cases. The migrated v5 regression overlay passed 17/17 after reconciling one fixture with the existing staged official correction RPC. The separate team RBAC fixture passed 5/5 and local Worker/client regressions passed 32/32. See the FIX-01 handoff for the distinction from previous-schema evidence.
 
 ```sh
 SDL004_PGLITE_RUNTIME="$(node -p "require.resolve('@electric-sql/pglite')")" node --test tests/consentLifecycle.test.mjs tests/enrollmentAdminSql.test.mjs tests/finalPilot.database.test.mjs tests/parentStatisticsSql.test.mjs tests/calendarSql.test.mjs tests/calendarSync.test.mjs
@@ -45,7 +45,7 @@ Before any hosted apply, obtain owner approval for the exact migration, two-part
 
 ## Legacy roster follow-up
 
-The staging-only candidate `20261220131013_sdl004b_legacy_player_roster.sql` follows the identity and team jersey migration. The read-only inventory found three player records with permanent athlete IDs and no club, team, sibling club profile, or enrollment history. It also found one player with an active enrollment and one closed team assignment in an existing active club. None of these four athletes had a verified guardian link at review.
+The staging-only [legacy roster repair](staging/20261220131013_sdl004b_legacy_player_roster.sql) follows the identity and team jersey migration. The read-only inventory found three player records with permanent athlete IDs and no club, team, sibling club profile, or enrollment history. It also found one player with an active enrollment and one closed team assignment in an existing active club. None of these four athletes had a verified guardian link at review.
 
 - **Legacy Players Club → Legacy Players** groups the three unassigned records and creates fresh club enrollments with the existing default permissions.
 - **Legacy Roster** in the fourth player's existing club restores a current team while preserving their enrollment generation, closed membership, and club.
@@ -53,3 +53,11 @@ The staging-only candidate `20261220131013_sdl004b_legacy_player_roster.sql` fol
 - A failure rolls back the complete transaction. After use, follow the existing roster and enrollment lifecycle for corrections and archive obsolete holding teams after review. Preserve the assigned identities, historical memberships and audit. The jersey compatibility rollback does not undo this data repair.
 
 The native test command above includes a synthetic copy of the two cohorts and checks all four assignments, retention of the existing enrollment and refusal to act when the cohort differs.
+
+## QA-01 compatibility follow-up and Gemini integration
+
+The QA-01 corrections revise the pending SDL-004B identity and jersey migration in source. No SDL-004B migration or legacy repair has been applied to hosted staging. Review this branch tip before approving a release. Include the compatible Worker projection and Clubhouse profile UI when the feature is eventually enabled. The existing versioned preview and approval routes retain their signatures and authorization. No consent or registration role grants changed.
+
+In Managed Roster, use the selected team and existing roster permissions for jersey edits and assignment. Pass the exact effective jersey string in `p_expected` when editing, or null with the chosen jersey for a new assignment. Refresh the selected roster on conflict and let staff enter another jersey. Registration now presents SQLSTATE 23505 as an actionable team jersey conflict. Keep identity and deduplication keyed by player and team IDs.
+
+Integrate guardian request and revocation, and destination Club Admin review and acceptance, through the authenticated RPCs above. Hand off the opaque request UUID privately. Verify source rights, target scope, expiry, independent approval and fresh destination consent on the server. Keep legacy CSV disabled. Use the server-provided team-review flag in the Clubhouse view. Before enabling approval for athletes with different numbers on different teams, confirm how team-scoped approval should work with the owner. The existing club-wide signoff stays unavailable in that case.

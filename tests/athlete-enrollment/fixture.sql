@@ -6,7 +6,8 @@ ALTER TABLE public.players ADD PRIMARY KEY (id), ADD UNIQUE (id,organization_id)
   ADD COLUMN preferred_name text NOT NULL, ADD COLUMN name text,
   ADD COLUMN jersey text NOT NULL CHECK (jersey ~ '^[0-9]{1,2}$'),
   ADD COLUMN position text, ADD COLUMN throws text, ADD COLUMN bats text,
-  ADD COLUMN private_note text;
+  ADD COLUMN private_note text, ADD COLUMN given_names text, ADD COLUMN last_name text,
+  ADD COLUMN dob date, ADD COLUMN hkll_reg_no text;
 CREATE UNIQUE INDEX players_jersey_normalized_key ON public.players ((jersey::integer));
 ALTER TABLE public.player_team_memberships
   ADD COLUMN id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -30,10 +31,13 @@ CREATE TABLE sdl_rbac_v5.transfers(
  completed_at timestamptz,expires_at timestamptz NOT NULL DEFAULT now()+interval '7 days',
  CHECK(source_team<>destination_team));
 CREATE TABLE public.sdl_statistic_consents(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), share_roster boolean);
-CREATE TABLE public.sdl_pilot_events(player_id uuid, action text);
+CREATE TABLE public.sdl_pilot_events(
+  event_order bigint GENERATED ALWAYS AS IDENTITY, player_id uuid, action text, target uuid, details jsonb
+);
+CREATE TABLE sdl_rbac_v5.profile_revisions(event_id bigint, previous jsonb, replacement jsonb);
 -- Clubhouse lifecycle plumbing for definition checks and jersey audit assertions.
 CREATE FUNCTION public.sdl_004_pilot_audit(uuid,uuid,text,uuid,jsonb) RETURNS void LANGUAGE sql AS
-$$ INSERT INTO public.sdl_pilot_events VALUES ($1,$3) $$;
+$$ INSERT INTO public.sdl_pilot_events(player_id,action,target,details) VALUES ($1,$3,$4,$5) $$;
 
 -- Reviewed staging RBAC and registration bodies. Real Auth is represented by fixture sessions.
 CREATE OR REPLACE FUNCTION sdl_rbac_v5.has_player_role(p_player uuid, p_role text)
@@ -205,5 +209,29 @@ USING (sdl_rbac_v5.is_club_admin(organization_id));
 GRANT USAGE ON SCHEMA sdl_rbac_v5, auth TO authenticated;
 GRANT SELECT ON public.players TO authenticated;
 GRANT SELECT ON public.organizations, public.organization_memberships, public.profiles, auth.sessions TO authenticated;
+CREATE FUNCTION public.sdl_004_coach_for(uuid,uuid) RETURNS boolean LANGUAGE sql STABLE AS
+$$ SELECT $1=auth.uid() AND sdl_rbac_v5.has_player_role($2,'coach') $$;
+CREATE FUNCTION public.sdl_004_pilot_can_measure(uuid) RETURNS boolean LANGUAGE sql STABLE AS
+$$ SELECT sdl_rbac_v5.has_player_role($1,'coach') OR sdl_rbac_v5.has_player_role($1,'guardian') $$;
+
 GRANT EXECUTE ON FUNCTION public.sdl_v5_register_player(uuid,text,text,uuid,text),
  public.sdl_v5_request_transfer(uuid,uuid,uuid,text), public.sdl_v5_set_roster(uuid,uuid,boolean,text) TO authenticated;
+
+-- Minimal publication rows for the reviewed staging assignment-revocation trigger.
+CREATE TABLE sdl_rbac_v5.media_team_publications(
+  media_id uuid, assignment_id uuid, team_id uuid, revoked_at timestamptz
+);
+CREATE FUNCTION sdl_rbac_v5.revoke_media_on_assignment_change() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF TG_OP='UPDATE' AND ROW(OLD.id,OLD.player_id,OLD.team_id,OLD.organization_id,OLD.status,OLD.start_date,OLD.end_date)
+ IS NOT DISTINCT FROM ROW(NEW.id,NEW.player_id,NEW.team_id,NEW.organization_id,NEW.status,NEW.start_date,NEW.end_date) THEN RETURN NEW; END IF;
+ WITH changed AS(UPDATE sdl_rbac_v5.media_team_publications SET revoked_at=clock_timestamp()
+ WHERE assignment_id=OLD.id AND revoked_at IS NULL RETURNING media_id,team_id)
+ INSERT INTO sdl_rbac_v5.events(actor,action,organization_id,player_id,target_id,reason)
+ SELECT auth.uid(),'media_publication_revoked',OLD.organization_id,OLD.player_id,media_id,'Roster assignment changed' FROM changed;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF; RETURN NEW;
+END $$;
+CREATE TRIGGER fixture_assignment_media
+  BEFORE DELETE OR UPDATE OF id, player_id, team_id, organization_id, status, start_date, end_date
+  ON public.player_team_memberships FOR EACH ROW EXECUTE FUNCTION sdl_rbac_v5.revoke_media_on_assignment_change();

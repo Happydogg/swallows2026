@@ -37,6 +37,9 @@ const setJersey = (p, team, jersey, prior = null) =>
   `SELECT public.sdl_v5_set_team_jersey('${p}','${team}','${jersey}',${prior === null ? 'NULL' : "'"+prior+"'"},'Fixture change');`;
 const register = (team, jersey, key) =>
   `SELECT public.sdl_v5_register_player('${team}','Fixture registration','${jersey}','${uuid(key)}','Fixture intake');`;
+const preview = p => `SELECT public.sdl_004_pilot_baseball_profile('${p}');`;
+const approveProfile = p => `SELECT public.sdl_004_pilot_approve_profile('${p}',true);`;
+const editJersey = (p, next, expected) => `SELECT public.sdl_v5_edit_profile('${p}','{"jersey":"${next}"}','{"jersey":"${expected}"}','Fixture legacy edit');`;
 const rollback = setup('../../backend/release/athlete/rollback.sql');
 const preimages = rollback.split('-- BEGIN PREVIOUS DEFINITIONS\n')[1].split('-- END PREVIOUS DEFINITIONS')[0];
 const migration = setup('../../supabase/migrations/20261220125621_sdl004b_athlete_enrollment_jerseys.sql');
@@ -52,7 +55,7 @@ INSERT INTO public.organizations(id,name,slug) VALUES ('${clubA}','Fixture A','a
 INSERT INTO public.teams(id,organization_id,name) VALUES ('${teamA}','${clubA}','A1'),('${teamA2}','${clubA}','A2'),('${teamB}','${clubB}','B1'),('${teamC}','${clubC}','C1');
 INSERT INTO public.organization_memberships(organization_id,user_id,role,status) VALUES
  ('${clubA}','${adminA}','admin','active'),('${clubB}','${adminB}','admin','active'),('${clubB}','${managerB}','staff','active'),('${clubC}','${adminB}','admin','active');
-INSERT INTO public.team_memberships(team_id,user_id,role,status) VALUES ('${teamB}','${managerB}','manager','active');
+INSERT INTO public.team_memberships(team_id,user_id,role,status) VALUES ('${teamB}','${managerB}','manager','active'),('${teamA}','${adminA}','coach','active'),('${teamA2}','${adminA}','coach','active');
 INSERT INTO public.athletes(id) VALUES ('${athlete}'),('${athlete2}');
 INSERT INTO public.athlete_guardians VALUES ('${athlete}','${guardian}','verified'),('${athlete2}','${guardian}','verified');
 INSERT INTO public.players(id,organization_id,athlete_id,preferred_name,jersey,private_note) VALUES
@@ -105,6 +108,24 @@ test('team jersey normalization, scoped reads, registration and historic jersey 
   assert.equal(execute(`SELECT jersey FROM public.player_team_memberships WHERE player_id='${registered}' AND end_date IS NOT NULL;`), '7');
   assert.notEqual(as(adminA, register(teamA2,'07',101)),registered);
   assert.throws(() => execute(rollback), /cannot be represented by the legacy model/);
+});
+
+test('profile approval and legacy edits use the effective jersey for a sole team', () => {
+  as(adminA, setJersey(player2, teamA, '17', '09'));
+  assert.equal(JSON.parse(as(adminA, preview(player2))).jersey, '17');
+  as(adminA, approveProfile(player2));
+  assert.equal(execute(`SELECT details->'profile'->>'jersey' FROM public.sdl_pilot_events WHERE target='${player2}' AND action='baseball_profile_approved';`), '17');
+  as(adminA, editJersey(player2, '17', '17'));
+  assert.equal(execute(`SELECT jersey FROM public.players WHERE id='${player2}';`), '09');
+  assert.equal(JSON.parse(as(adminA, preview(player2))).approved, true);
+  fail(adminA, editJersey(player2, '09', '09'), 'PT409');
+  as(adminA, editJersey(player2, '09', '17'));
+  assert.equal(execute(`SELECT jersey FROM public.player_team_memberships WHERE player_id='${player2}' AND end_date IS NULL;`), '09');
+  assert.equal(JSON.parse(as(adminA, preview(player2))).approved, false);
+  const ambiguous = JSON.parse(as(adminA, preview(player)));
+  assert.equal(ambiguous.jersey, null);
+  assert.equal(ambiguous.jersey_requires_team_review, true);
+  fail(adminA, approveProfile(player), 'PT409');
 });
 
 test('guardian and target admin authorize a new club without sharing source records or consent', () => {
@@ -182,9 +203,14 @@ test('concurrent request and approval in separate PostgreSQL sessions serialize 
 test('existing same-club and cross-club transfers retain their original semantics', () => {
   const movable = as(adminA,register(teamA,'23',103));
   as(adminA,setJersey(movable,teamA,'24','23'));
+  as(adminA,approveProfile(movable));
+  assert.equal(JSON.parse(as(adminA,preview(movable))).approved,true);
   const transfer = (from,to) => as(adminA,`SELECT public.sdl_v5_request_transfer('${movable}','${from}','${to}','Fixture move');`);
   assert.equal(as(adminA,`SELECT public.sdl_v5_approve_transfer('${transfer(teamA,teamA2)}','destination',NULL,'Internal move');`),'t');
   assert.equal(execute(`SELECT jersey FROM public.player_team_memberships WHERE player_id='${movable}' AND team_id='${teamA2}' AND end_date IS NULL;`),'24');
+  assert.equal(JSON.parse(as(adminA,preview(movable))).approved,true);
+  as(adminA,setJersey(movable,teamA,'27'));
+  assert.equal(JSON.parse(as(adminA,preview(movable))).approved,false);
   const id = transfer(teamA2,teamC);
   const identity = execute(`SELECT athlete_id FROM public.players WHERE id='${movable}';`);
   execute(`INSERT INTO public.athlete_guardians VALUES ('${identity}','${guardian}','verified');`);
@@ -192,6 +218,34 @@ test('existing same-club and cross-club transfers retain their original semantic
   assert.equal(as(adminB,`SELECT public.sdl_v5_approve_transfer('${id}','destination','23','External move');`),'t');
   assert.equal(execute(`SELECT count(*) FROM public.sdl_club_enrollments WHERE athlete_id='${identity}' AND organization_id='${clubA}' AND status='ended';`),'1');
   assert.equal(execute(`SELECT count(*) FROM public.players WHERE athlete_id='${identity}' AND organization_id='${clubC}';`),'1');
+});
+
+test('registration replay across concurrent sessions retains one permanent athlete and player', async () => {
+  const sql = register(teamA,'64',1260);
+  const before = Number(execute('SELECT count(*) FROM public.athletes;'));
+  const child = spawn('docker', psql, { stdio: ['pipe','pipe','pipe'] });
+  child.stderr.resume();
+  const closed = once(child, 'close');
+  const output = once(child.stdout, 'data');
+  child.stdin.end(`BEGIN;${policy(adminA)}${sql} SELECT pg_sleep(2); COMMIT;`);
+  const [first] = await output;
+  assert.equal(execute("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event='PgSleep';"),'1');
+  const second = as(adminA,sql);
+  assert.equal((await closed)[0],0);
+  assert.equal(first.toString().trim(),second);
+  assert.equal(Number(execute('SELECT count(*) FROM public.athletes;')),before+1);
+  assert.equal(execute(`SELECT count(*) FROM public.players WHERE id='${second}';`),'1');
+});
+
+test('ending one assignment removes only its own media publication; editing a jersey removes neither', () => {
+  const playerId = as(adminA,register(teamA,'65',1261));
+  as(adminA,setJersey(playerId,teamA2,'66'));
+  execute(`INSERT INTO sdl_rbac_v5.media_team_publications(media_id,assignment_id,team_id)
+    SELECT '${uuid(1262)}',id,team_id FROM public.player_team_memberships WHERE player_id='${playerId}';`);
+  as(adminA,setJersey(playerId,teamA2,'67','66'));
+  assert.equal(execute(`SELECT count(*) FROM sdl_rbac_v5.media_team_publications WHERE media_id='${uuid(1262)}' AND revoked_at IS NULL;`),'2');
+  as(adminA,`SELECT public.sdl_v5_set_roster('${playerId}','${teamA}',false,'Fixture team end');`);
+  assert.equal(execute(`SELECT team_id FROM sdl_rbac_v5.media_team_publications WHERE media_id='${uuid(1262)}' AND revoked_at IS NULL;`),teamA2);
 });
 
 test('disable preserves completed enrollments, jersey history and index enforcement', () => {
@@ -207,7 +261,7 @@ test('disable preserves completed enrollments, jersey history and index enforcem
 });
 
 test('legacy grouping keeps identity and team history, with a fallback inside the existing club', () => {
-  const repair = setup('../../supabase/migrations/20261220131013_sdl004b_legacy_player_roster.sql');
+  const repair = setup('../../backend/release/athlete/staging/20261220131013_sdl004b_legacy_player_roster.sql');
   const existingPlayer = execute(`
     SELECT p.id FROM public.players p JOIN public.sdl_club_enrollments e
       ON e.athlete_id=p.athlete_id AND e.organization_id=p.organization_id AND e.status='active'

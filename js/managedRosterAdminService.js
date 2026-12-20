@@ -30,9 +30,10 @@ export function createManagedRosterAdminService({ auth, client = supabaseClient 
     const { data, error } = await request;
     if (signal?.aborted || !auth.isCurrentIdentity(identity)) throw cancelled();
     if (error) {
-      const status = ({ '42501':403, PGRST301:401, PT409:409, '22023':400 })[error.code] ||
+      const jerseyConflict = name === 'sdl_v5_register_player' && error.code === '23505';
+      const status = jerseyConflict ? 409 : ({ '42501':403, PGRST301:401, PT409:409, '22023':400 })[error.code] ||
         (error.status === 401 || error.status === 403 || error.status === 409 ? error.status : 503);
-      const message = ({
+      const message = jerseyConflict ? 'Choose a different jersey for the selected team, then retry.' : ({
         401:'Your session must be verified again.',
         403:'This account no longer has permission for the selected roster.',
         409:'The roster changed. Refresh it before making another change.',
