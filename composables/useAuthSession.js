@@ -1,7 +1,7 @@
 // SDL-004-005: staging authentication/read-only workspace.
 // Server RLS, not this client state, determines data access.
 import { SUBMISSION_FEATURES_ENABLED, supabaseClient } from '../js/config.js';
-import {AUTH02_GOOGLE_ACCEPTED,AUTH02_EMAIL_ACCEPTED,AUTH02_REDIRECT,isEmailOtp} from '../js/onboardingConsent02.js';
+import {AUTH02_GOOGLE_ACCEPTED,AUTH02_EMAIL_ACCEPTED,resolveAuthRedirect,isEmailOtp} from '../js/onboardingConsent02.js';
 import { fetchAccountContext } from '../js/accountContextService.js';
 const { ref, computed } = Vue;
 
@@ -20,7 +20,8 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
   const otpSent = ref(false);
   const recoveryMode = ref(false);
   let otpEmail = '';
-  const providerEnabled = AUTH02_GOOGLE_ACCEPTED && AUTH02_EMAIL_ACCEPTED;
+  const authRedirect = resolveAuthRedirect();
+  const providerEnabled = AUTH02_GOOGLE_ACCEPTED && AUTH02_EMAIL_ACCEPTED && Boolean(authRedirect);
   const inviteCode = ref('');
   const inviteEmail = ref('');
   const orgMemberships = ref([]);
@@ -109,11 +110,12 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
     if(!/^\S+@\S+\.\S+$/.test(email)){authError.value='Enter a valid email address.';return;}
     return authAction(()=>supabaseClient.auth.signInWithOtp({email,options:{shouldCreateUser:false}}),()=>{otpEmail=email;otpSent.value=true;loginOtpCode.value='';authNotice.value='Check your email for the verification code.';});
   }
-  function googleSignIn(){return authAction(()=>supabaseClient.auth.signInWithOAuth({provider:'google',options:{redirectTo:AUTH02_REDIRECT,queryParams:{prompt:'select_account'}}}));}
+  function googleSignIn(){if(!authRedirect)return;return authAction(()=>supabaseClient.auth.signInWithOAuth({provider:'google',options:{redirectTo:authRedirect,queryParams:{prompt:'select_account'}}}));}
   function recoverPassword(){
+    if(!authRedirect)return;
     const email=loginEmail.value.trim();
     if(!/^\S+@\S+\.\S+$/.test(email)){authError.value='Enter your email address first.';return;}
-    return authAction(()=>supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:AUTH02_REDIRECT}),()=>{authNotice.value='If an account exists, check your email for the password recovery link.';});
+    return authAction(()=>supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:authRedirect}),()=>{authNotice.value='If an account exists, check your email for the password recovery link.';});
   }
   async function setNewPassword(){
     const password=loginPassword.value;

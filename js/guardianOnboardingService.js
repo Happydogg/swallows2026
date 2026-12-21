@@ -1,6 +1,6 @@
 // AUTH-02 candidate: exact PR #31 contracts + isolated guardian-invitation-email Edge Function.
 // No automatic v1 or direct issue/rotate RPC fallback.
-import {CONSENT02_RELEASE_ACCEPTED,AUTH02_LEGAL_READ_ACCEPTED,isFrozenNotice,readNotice,readReceipt,isEmailOtp} from './onboardingConsent02.js';
+import {CONSENT02_RELEASE_ACCEPTED,AUTH02_LEGAL_READ_ACCEPTED,isApprovedAuthOrigin,isFrozenNotice,readNotice,readReceipt,isEmailOtp} from './onboardingConsent02.js';
 export const STAGING_INVITE_EMAIL_ENDPOINT = 'https://wvurolqbjhuckkkjiiiv.supabase.co/functions/v1/guardian-invitation-email';
 export const STAGING_PUBLISHABLE_KEY = 'sb_publishable_R1r3lQZp11V3oA-pbRDiKg_GohLWsen';
 
@@ -141,7 +141,7 @@ export function createGuardianOnboardingService({
   rotate,
   resend:rotate,
   revoke:(invite,revision,signal)=>rpc('sdl_auth_onboarding_revoke',{p_id:id(invite),p_revision:revision},signal),
-  legalNotice:signal=>publicRpc('sdl_auth_legal_notice',{},signal).then(readNotice).then(n=>(globalThis.location?.origin==='https://sdl-ux-live.pages.dev'||!releaseAccepted)?(isFrozenNotice(n)?n:null):n),
+  legalNotice:signal=>publicRpc('sdl_auth_legal_notice',{},signal).then(readNotice).then(n=>(isApprovedAuthOrigin()||!releaseAccepted)?(isFrozenNotice(n)?n:null):n),
   registrationAccept:(invitation,notice,accepted,signal)=>{
    const n=readNotice(notice);if(!n||accepted!==true)throw Error('Accept the current legal documents.');
    return publicRpc('sdl_auth_registration_accept',{p_token:token(invitation),p_version:n.version,p_digest:n.digest,p_accept:true},signal).then(v=>{const receipt=readReceipt(v);if(!receipt)throw Error('Invalid registration receipt');return receipt;});
