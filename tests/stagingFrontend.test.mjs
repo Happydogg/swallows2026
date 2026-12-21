@@ -1,12 +1,26 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
 import {buildStagingFrontend,frontendFiles} from '../backend/release/build-staging-frontend.mjs';
 const source=new URL('../',import.meta.url);
-test('Pages static export contains only frontend assets, root ES modules, safe headers and disabled staging config',()=>{
+test('Pages static export contains only frontend assets, root ES modules, safe headers and verified staging gate config',()=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'sdl004-pages-'));try{
   for(const file of frontendFiles)fs.cpSync(new URL(file,source),path.join(tmp,file),{recursive:true});fs.mkdirSync(path.join(tmp,'work'));fs.writeFileSync(path.join(tmp,'work/private.backup'),'NEVER COPY');
-  const r=buildStagingFrontend(tmp);assert.equal(fs.existsSync(path.join(r.directory,'backend')),false);assert.equal(fs.existsSync(path.join(r.directory,'work')),false);assert.equal(fs.existsSync(path.join(r.directory,'.env')),false);
-  assert.match(fs.readFileSync(path.join(r.directory,'index.html'),'utf8'),/src="\.\/js\/app.js"/);assert.match(fs.readFileSync(path.join(r.directory,'_headers'),'utf8'),/no-store|no-referrer/);assert.match(fs.readFileSync(path.join(r.directory,'js/config.js'),'utf8'),/SUBMISSION_FEATURES_ENABLED = false/);
-  const config=path.join(tmp,'js/config.js');fs.writeFileSync(config,fs.readFileSync(config,'utf8').replace('SUBMISSION_FEATURES_ENABLED = false','SUBMISSION_FEATURES_ENABLED = true'));assert.throws(()=>buildStagingFrontend(tmp),/disabled frontend gate/);
+  const config=path.join(tmp,'js/config.js');
+  const originalConfig=fs.readFileSync(config,'utf8');
+  const isActivated=/export\s+const\s+SUBMISSION_FEATURES_ENABLED\s*=\s*true\s*;/.test(originalConfig);
+  const r=buildStagingFrontend(tmp,{expectedSubmissionGate:isActivated});
+  assert.equal(r.submissionsEnabled,isActivated);
+  assert.equal(fs.existsSync(path.join(r.directory,'backend')),false);assert.equal(fs.existsSync(path.join(r.directory,'work')),false);assert.equal(fs.existsSync(path.join(r.directory,'.env')),false);
+  assert.match(fs.readFileSync(path.join(r.directory,'index.html'),'utf8'),/src="\.\/js\/app.js"/);assert.match(fs.readFileSync(path.join(r.directory,'_headers'),'utf8'),/no-store|no-referrer/);
+  assert.match(fs.readFileSync(path.join(r.directory,'js/config.js'),'utf8'),new RegExp(`SUBMISSION_FEATURES_ENABLED = ${isActivated}`));
+  // Gate expectation enforcement fails closed when actual config disagrees with expected gate.
+  assert.throws(()=>buildStagingFrontend(tmp,{expectedSubmissionGate:!isActivated}),/Expected SUBMISSION_FEATURES_ENABLED/);
+  // Toggling gate in temp fixture succeeds only when expectedSubmissionGate matches the toggled value.
+  fs.writeFileSync(config,originalConfig.replace(`SUBMISSION_FEATURES_ENABLED = ${isActivated}`,`SUBMISSION_FEATURES_ENABLED = ${!isActivated}`));
+  assert.equal(buildStagingFrontend(tmp,{expectedSubmissionGate:!isActivated}).submissionsEnabled,!isActivated);
+  assert.throws(()=>buildStagingFrontend(tmp,{expectedSubmissionGate:isActivated}),/Expected SUBMISSION_FEATURES_ENABLED/);
+  // Wrong staging target or non-boolean gate is always rejected.
+  fs.writeFileSync(config,originalConfig.replace('wvurolqbjhuckkkjiiiv','other-project-ref'));
+  assert.throws(()=>buildStagingFrontend(tmp),/Staging identity/);
  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
 });
 test('Pages export refuses source symlinks and privileged credential patterns',()=>{

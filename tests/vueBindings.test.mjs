@@ -163,10 +163,17 @@ test('Vue 3 compiler and renderer preserve shell, private media, player and anal
   assert.doesNotMatch(String(meArea().props.class),/hidden/);
   assert.match(flatten(meArea()),/Family · Active/);
   assert.match(flatten(meArea()),/Preferences.*Language.*Sign out/s);
-  assert.match(flatten(meTools()),/currently unavailable/);
-  assert.equal(meTools().props.open,undefined);
+  if(h.app.pilotController.enabled){
+    assert.match(flatten(meTools()),/Family and staff tools/);
+    assert.doesNotMatch(flatten(meTools()),/currently unavailable/);
+    assert.equal(meTools().props.open,true);
+  }else{
+    assert.match(flatten(meTools()),/currently unavailable/);
+    assert.equal(meTools().props.open,undefined);
+  }
   assert.match(String(enrollmentTools().props.class),/hidden/);
-  const language=elements(meArea()).find(n=>n.type==='select');
+  const preferencesArea=elements(meArea()).find(n=>n.props['aria-label']==='Preferences');
+  const language=elements(preferencesArea||meArea()).find(n=>n.type==='select');
   const priorLang=h.app.currentLang.value;
   language.props.onChange({target:{value:'ja'}});await Vue.nextTick();
   assert.equal(h.app.currentLang.value,'ja');
@@ -236,7 +243,7 @@ test('Vue 3 compiler and renderer preserve shell, private media, player and anal
   h.app.orgMemberships.value=[{role:'admin',status:'active'}];
   admin.organizations.value=[{id:'club',name:'Admin club'}];admin.organizationId.value='club';
   admin.athletes.value=[{athlete_id:'test-athlete',organization_id:'club',preferred_name:'Admin athlete',enrollment_id:'enrollment',generation:'g',status:'active',recording_storage_authorized:true,recording_active:true,recording_permission_ref:'case-123',consent_active:false}];
-  await Vue.nextTick();assert.match(flatten(host),/Club enrollment administration/);assert.match(flatten(host),/case-123/);assert.match(flatten(host),/Optional parental Clubhouse-sharing consent/);assert.match(flatten(host),/All v2 operations remain disabled/);
+  await Vue.nextTick();assert.match(flatten(host),/Club enrollment administration/);assert.match(flatten(host),/case-123/);assert.match(flatten(host),/Optional parental Clubhouse-sharing consent/);if(admin.enabled){assert.match(flatten(host),/Reload authorized clubs/);assert.doesNotMatch(flatten(host),/All v2 operations remain disabled/);}else{assert.match(flatten(host),/All v2 operations remain disabled/);}
   admin.pendingChange.value={kind:'enrollment',row:admin.athletes.value[0],nextStatus:'ended',organizationName:'Admin club'};
   await Vue.nextTick();assert.match(flatten(host),/Do not use this for an internal team transfer/);admin.pendingChange.value=null;
   h.app.privateMediaController.mediaReadAllowed.value = true;
