@@ -27,7 +27,7 @@ export default {
     const action=mediaAction(path,request.method);
     if(action && env[mediaGates[action]]!=='true')
       return json({error:'This media action is disabled',code:'media_disabled'},503,origin);
-    if(!action && (env.SUBMISSIONS_ENABLED!=='true'||origin!=='https://sdl-staging.pages.dev')) return json({error:'Submission backend is disabled'},503,origin);
+    if(!action && (env.SUBMISSIONS_ENABLED!=='true'||!['https://sdl-staging.pages.dev','https://sdl-ux-live.pages.dev'].includes(origin))) return json({error:'Submission backend is disabled'},503,origin);
     try { return await submissions.fetch(request,env); }
     catch { return json({error:'Submission service unavailable'},503,origin); }
   }
