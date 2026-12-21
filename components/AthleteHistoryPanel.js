@@ -88,6 +88,33 @@ export const AthleteHistoryPanel = {
       void props.controller.updateFilters({ to: event.target.value });
     }
 
+    async function ensureInitialized() {
+      if (props.controller.athletesLoaded.value || props.controller.athletesLoading.value ||
+          props.controller.denied.value || props.controller.authRequired.value || props.controller.error.value) {
+        return;
+      }
+      const ok = await props.controller.loadAthletes();
+      if (ok && props.controller.selectedAthleteId.value && !props.controller.loaded.value && !props.controller.loading.value) {
+        await props.controller.loadHistory({ append: false });
+      }
+    }
+
+    async function refreshHistory() {
+      if (props.controller.loading.value || props.controller.athletesLoading.value) return;
+      if (!props.controller.selectedAthleteId.value) {
+        const ok = await props.controller.loadAthletes();
+        if (ok && props.controller.selectedAthleteId.value) {
+          await props.controller.loadHistory({ append: false });
+        }
+        return;
+      }
+      await props.controller.loadHistory({ append: false });
+    }
+
+    if (typeof Vue.getCurrentInstance === 'function' && Vue.getCurrentInstance() && typeof Vue.onMounted === 'function') {
+      Vue.onMounted(() => { void ensureInitialized(); });
+    }
+
     return {
       kindLabels,
       statusBadgeClass,
@@ -97,7 +124,8 @@ export const AthleteHistoryPanel = {
       onClubChange,
       onTeamChange,
       onFromChange,
-      onToChange
+      onToChange,
+      refreshHistory
     };
   },
   template: `
@@ -111,10 +139,10 @@ export const AthleteHistoryPanel = {
           </p>
         </div>
         <button type="button"
-          :disabled="controller.loading.value || !controller.selectedAthleteId.value"
-          @click="controller.loadHistory({ append: false })"
+          :disabled="controller.loading.value || controller.athletesLoading.value || controller.denied.value || controller.authRequired.value"
+          @click="refreshHistory"
           class="sdl-secondary px-3.5 py-2 text-xs font-semibold disabled:opacity-50">
-          {{ controller.loading.value ? 'Loading…' : 'Refresh history' }}
+          {{ controller.loading.value || controller.athletesLoading.value ? 'Loading…' : 'Refresh history' }}
         </button>
       </header>
 
@@ -211,8 +239,14 @@ export const AthleteHistoryPanel = {
       </div>
 
       <!-- Loading & Empty States -->
-      <p v-if="controller.loading.value && !controller.items.value.length" role="status" class="sdl-inset p-5 text-sm sdl-muted">
+      <p v-if="controller.athletesLoading.value && !controller.athletes.value.length" role="status" class="sdl-inset p-5 text-sm sdl-muted">
+        Loading linked athletes…
+      </p>
+      <p v-else-if="controller.loading.value && !controller.items.value.length" role="status" class="sdl-inset p-5 text-sm sdl-muted">
         Loading consolidated athlete history…
+      </p>
+      <p v-else-if="controller.athletesLoaded.value && !controller.athletes.value.length && !controller.error.value" class="sdl-inset p-5 text-sm sdl-muted">
+        No verified linked athletes are available for Family History yet.
       </p>
       <p v-else-if="controller.loaded.value && !controller.items.value.length" class="sdl-inset p-5 text-sm sdl-muted">
         No records match the current filters for this athlete.

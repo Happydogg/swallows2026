@@ -13,6 +13,7 @@ import { translations } from './translations.js';
 import { clearPlayerChart } from './chartManager.js';
 import { formatImgUrl } from './mediaStorage.js';
 import { fetchAllCloudData, fetchVerifiedGuardianPlayers } from './supabaseService.js';
+import { fetchGuardianRoster } from './accountContextService.js';
 import { fetchCoachRoster } from './coachRosterService.js';
 import { fetchAuthorizedPlayerHistory } from './authorizedStatsService.js';
 import { createArAnalyzerController } from './arAnalyzer.js';
@@ -113,6 +114,8 @@ createApp({
     const coachRosterLoading = ref(false);
     const coachRosterError = ref('');
     const coachOrganizationId = ref(''), coachTeamId = ref('');
+    const guardianRosterScope = ref({});
+    const profileApprovalTeamId = ref('');
     let workspaceRevision = 0;
 
     let initialInvitation='';
@@ -282,11 +285,76 @@ createApp({
     const coachTeamCount = computed(() => coachTeams.value.filter(row => !coachTeamId.value || row.id === coachTeamId.value).length);
     const ordinaryOrganizations = computed(() => (auth.accountContext.value?.organizations || []).filter(row => row.roles.some(role => role!=='platform_admin')));
     const ordinaryTeams = computed(() => (auth.accountContext.value?.teams || []).filter(row => row.roles.some(role => role!=='platform_admin')));
+    const familyGuardianTeams = computed(() => ordinaryTeams.value.filter(team => team.roles.includes('guardian')));
     const familyPlayers = computed(() => {
       if (!auth.isVerifiedGuardian.value || auth.authError.value) return [];
       const authorized = new Set(auth.guardianLinks.value.filter(link => link.status === 'verified').map(link => link.athlete_id));
-      return players.value.filter(player => authorized.has(player.athlete_id)).map(player => ({...player,photo_url:avatarForPlayer(player)}));
+      return players.value.filter(player => authorized.has(player.athlete_id)).map(player => {
+        const scope = guardianRosterScope.value[player.id];
+        return {
+          ...player,
+          ...(scope ? {
+            organization_id: scope.organization_id,
+            club_name: scope.club_name,
+            team_ids: scope.team_ids,
+            team_id: scope.team_id,
+            team_name: scope.team_name
+          } : {}),
+          photo_url: avatarForPlayer(player)
+        };
+      });
     });
+    const selectedPlayerApprovalTeams = computed(() => {
+      const player = selectedPlayer.value;
+      if (!player?.id || auth.authError.value) return [];
+      if (workspaceMode.value === 'coach') {
+        const assignedIds = new Set(
+          coachRoster.value
+            .filter(row => row.id === player.id && row.team_id)
+            .map(row => row.team_id)
+        );
+        if (!assignedIds.size && player.team_id) assignedIds.add(player.team_id);
+        return coachTeams.value.filter(team => assignedIds.has(team.id));
+      }
+      if (isManagedWorkspace.value) {
+        const assignedIds = new Set([
+          ...(Array.isArray(player.team_ids) ? player.team_ids : []),
+          ...(player.team_id ? [player.team_id] : [])
+        ]);
+        return managedRoster.teams.value.filter(team => assignedIds.has(team.id));
+      }
+      return [];
+    });
+    Vue.watch(
+      [() => selectedPlayer.value?.id || '', workspaceMode, selectedPlayerApprovalTeams],
+      ([playerId, , teams], [prevPlayerId] = []) => {
+        if (!playerId || !teams.length) {
+          profileApprovalTeamId.value = '';
+          return;
+        }
+        if (playerId === prevPlayerId && profileApprovalTeamId.value && teams.some(t => t.id === profileApprovalTeamId.value)) {
+          return;
+        }
+        const preferred = selectedPlayer.value?.team_id || (workspaceMode.value === 'coach' ? coachTeamId.value : managedRoster.teamId.value) || '';
+        if (preferred && teams.some(t => t.id === preferred)) {
+          profileApprovalTeamId.value = preferred;
+        } else if (teams.length === 1) {
+          profileApprovalTeamId.value = teams[0].id;
+        } else {
+          profileApprovalTeamId.value = '';
+        }
+      },
+      { immediate: true, flush: 'sync' }
+    );
+    const selectProfileApprovalTeam = teamId => {
+      if (!teamId) {
+        profileApprovalTeamId.value = '';
+        return;
+      }
+      if (selectedPlayerApprovalTeams.value.some(team => team.id === teamId)) {
+        profileApprovalTeamId.value = teamId;
+      }
+    };
     const statsBoard = useAuthorizedStatsBoard({
       auth,coachRoster:coachRosterDisplay,familyPlayers,workspaceMode,activeTab
     });
@@ -336,7 +404,10 @@ createApp({
       auth,
       enabled: ATHLETE_V1_ENABLED,
       onEnrollmentApproved: () => { void refreshManagedContext(); },
-      onTransferCompleted: () => { void auth.reloadMemberships(); },
+      onTransferCompleted: () => {
+        if (isManagedWorkspace.value) void refreshManagedContext();
+        else void auth.reloadMemberships();
+      },
       onUnauthorized: () => { void auth.reloadMemberships(); }
     });
     const profileApproval = useProfileApproval({
@@ -344,13 +415,22 @@ createApp({
       enabled: ATHLETE_V1_ENABLED,
       onUnauthorized: () => { void auth.reloadMemberships(); }
     });
-    const openFamilyHistory = () => {
-      navigateTab('team');
-      if (ATHLETE_V1_ENABLED && workspaceMode.value === 'family') {
-        void athleteHistory.loadAthletes().then(ok => {
-          if (ok && athleteHistory.selectedAthleteId.value) void athleteHistory.loadHistory();
-        });
+    const ensureFamilyHistoryLoaded = async () => {
+      if (!ATHLETE_V1_ENABLED || workspaceMode.value !== 'family' || !auth.isVerifiedGuardian.value || auth.authError.value) return false;
+      if (!athleteHistory.athletesLoaded.value) {
+        if (athleteHistory.athletesLoading.value) return false;
+        const ok = await athleteHistory.loadAthletes();
+        if (!ok || !athleteHistory.selectedAthleteId.value) return false;
+        return athleteHistory.loadHistory({ append: false });
       }
+      if (athleteHistory.selectedAthleteId.value && !athleteHistory.loaded.value && !athleteHistory.loading.value) {
+        return athleteHistory.loadHistory({ append: false });
+      }
+      return true;
+    };
+    const openFamilyHistory = () => {
+      if (navigateTab('team') === false) return;
+      void ensureFamilyHistoryLoaded();
     };
     const changeWorkspace = async requested => {
       if (!workspaceOptions.value.some(option => option.id === requested) || requested === workspaceMode.value || !canLeaveBatch()) return;
@@ -541,6 +621,32 @@ createApp({
           // Family history is loaded only through the narrow Worker RPC in the workspace.
           const linked = await fetchVerifiedGuardianPlayers(auth.guardianLinks.value);
           if (!current()) return;
+          const scopeMap = {};
+          if (ATHLETE_V1_ENABLED && auth.accountContext.value?.roles?.includes('guardian')) {
+            try {
+              const orgNames = new Map((auth.accountContext.value.organizations || []).map(o => [o.id, o.name]));
+              let after = null;
+              for (let pageIndex = 0; pageIndex < 5; pageIndex++) {
+                const page = await fetchGuardianRoster(auth.accountContext.value, { after, limit: 100 });
+                if (!current()) return;
+                for (const row of page.rows) {
+                  scopeMap[row.id] = {
+                    organization_id: row.organization_id || null,
+                    club_name: orgNames.get(row.organization_id) || '',
+                    team_ids: Array.isArray(row.team_ids) ? [...row.team_ids] : [],
+                    team_id: Array.isArray(row.team_ids) && row.team_ids.length === 1 ? row.team_ids[0] : '',
+                    team_name: row.team_name || ''
+                  };
+                }
+                if (!page.nextAfter) break;
+                after = page.nextAfter;
+              }
+            } catch {
+              // Preserve verified guardian player list if optional V1 scope enrichment is unavailable.
+            }
+          }
+          if (!current()) return;
+          guardianRosterScope.value = scopeMap;
           players.value = linked.sort(compareJerseys);
           sessions.value = [];
           drillVideos.value = [];
@@ -757,6 +863,7 @@ createApp({
       clearProfileHistory();
       privateMedia.resetMedia();
       selectedPlayer.value=null;
+      profileApprovalTeamId.value='';
     };
     const saveLanguage = () => {
       localStorage.setItem('swallows_lang', currentLang.value);
@@ -787,7 +894,9 @@ createApp({
       drillVideos.value = [];
       coachRoster.value = [];
       coachRosterError.value = '';
+      guardianRosterScope.value = {};
       selectedPlayer.value = null;
+      profileApprovalTeamId.value = '';
       clearProfileHistory();
       currentView.value = 'overview';
       loading.value = false;
@@ -827,7 +936,10 @@ createApp({
       clearProfileHistory();
       activeTab.value = tab;
       currentView.value = 'overview';
-      if (tab === 'team' && workspaceMode.value === 'family') submissionWorkspace.changeTab('players');
+      if (tab === 'team' && workspaceMode.value === 'family') {
+        submissionWorkspace.changeTab('players');
+        void ensureFamilyHistoryLoaded();
+      }
       if (tab === 'stats') {
         submissionWorkspace.changeTab(workspaceMode.value === 'coach' ? 'review' : 'players');
         overviewTab.value = 'leaderboard';
@@ -874,7 +986,7 @@ createApp({
       statsBoardController: markRaw(statsBoard), parentRecentUpdates: markRaw(parentRecentUpdates), performancePlayers, performanceTeams, refreshPerformanceHistory,
       athleteV1Enabled: ATHLETE_V1_ENABLED, athleteHistoryController: markRaw(athleteHistory),
       additionalEnrollmentController: markRaw(additionalEnrollment), profileApprovalController: markRaw(profileApproval),
-      openFamilyHistory,
+      openFamilyHistory, familyGuardianTeams, selectedPlayerApprovalTeams, profileApprovalTeamId, selectProfileApprovalTeam,
        avatarController: markRaw(avatarManager),
       managedRosterController: markRaw(managedRoster), managedStaffController: markRaw(managedStaff),
       clubAdminController: markRaw(clubAdmin), managedClubName,

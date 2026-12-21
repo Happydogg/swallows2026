@@ -55,7 +55,7 @@ export const StagingDataBrowser = {
             </div>
             <div class="min-w-0 flex-1">
               <h2 class="truncate text-base font-bold text-white">{{ player.preferred_name || 'Unnamed athlete' }}</h2>
-              <p class="mt-0.5 flex items-center gap-1.5 truncate text-xs sdl-muted"><team-crest v-if="player.team_name" :name="player.team_name" size="xs"></team-crest><span>#{{ player.jersey || '–' }}<span v-if="player.team_name"> · {{ player.team_name }}</span><span v-if="player.position"> · {{ player.position }}</span></span></p>
+              <p class="mt-0.5 flex items-center gap-1.5 truncate text-xs sdl-muted"><team-crest v-if="player.team_name || player.club_name" :name="player.team_name || player.club_name" size="xs"></team-crest><span>#{{ player.jersey || '–' }}<span v-if="player.club_name"> · {{ player.club_name }}</span><span v-if="player.team_name"> · {{ player.team_name }}</span><span v-if="player.position"> · {{ player.position }}</span></span></p>
               <p class="mt-0.5 text-xs sdl-muted">Bats {{ player.bats || '–' }} · Throws {{ player.throws || '–' }}</p>
             </div>
           </div>

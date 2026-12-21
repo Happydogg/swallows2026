@@ -221,6 +221,18 @@ export function useAdditionalEnrollment({
     return true;
   }
 
+  async function copyTransferRequestId() {
+    if (!transferRequestId.value) return false;
+    try {
+      await navigator.clipboard.writeText(transferRequestId.value);
+      transferNotice.value = 'Transfer request ID copied.';
+      return true;
+    } catch {
+      transferNotice.value = 'Copy the transfer request ID manually to share with the approving party.';
+      return false;
+    }
+  }
+
   async function submitTransferApproval() {
     const form = { ...transferApprovalForm.value };
     const completed = await runScoped(transferBusy, transferError, transferNotice, signal =>
@@ -280,6 +292,7 @@ export function useAdditionalEnrollment({
     transferError,
     transferNotice,
     submitTransferRequest,
+    copyTransferRequestId,
     submitTransferApproval,
     // Lifecycle
     reset,

@@ -74,6 +74,11 @@ export async function fetchManagedRoster(context, { role, organizationId, teamId
   return fetchRoster(context, {role,organizationId,teamId,after,limit}, options);
 }
 
+export async function fetchGuardianRoster(context, { after = null, limit = 100 } = {}, options = {}) {
+  if (!context?.roles?.includes('guardian')) throw invalid();
+  return fetchRoster(context, { role: 'guardian', organizationId: null, teamId: null, after, limit }, options);
+}
+
 export async function fetchPerformancePlayer(context, {role, playerId, teamId}, options = {}) {
   if (!['coach','guardian'].includes(role) || !validId(playerId)) throw invalid();
   const team = role === 'coach' && context?.teams.find(row => row.id === teamId && row.roles.includes('coach'));

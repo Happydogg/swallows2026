@@ -45,6 +45,7 @@ export const ParentHome = {
   setup(props, { emit }) {
     const selectedChildId = Vue.ref('all');
     const failedPhotos = Vue.reactive({});
+    const selectedClubProfileIds = Vue.reactive({});
 
     // Group linked club player profiles by permanent athlete_id so one athlete enrolled
     // in multiple clubs/teams appears once in Family selection while preserving club profiles.
@@ -79,7 +80,40 @@ export const ParentHome = {
       if (selectedChildId.value !== 'all' && !(list || []).some(p => p.selectionKey === selectedChildId.value || p.id === selectedChildId.value)) {
         selectedChildId.value = 'all';
       }
+      const validKeys = new Set();
+      for (const card of (list || [])) {
+        validKeys.add(card.selectionKey);
+        const current = selectedClubProfileIds[card.selectionKey];
+        if (current && !card.clubProfiles.some(p => p.id === current)) {
+          delete selectedClubProfileIds[card.selectionKey];
+        }
+      }
+      for (const key of Object.keys(selectedClubProfileIds)) {
+        if (!validKeys.has(key)) delete selectedClubProfileIds[key];
+      }
     });
+
+    function activeClubProfile(card) {
+      const profiles = card?.clubProfiles || [];
+      if (!profiles.length) return card;
+      const selectedId = selectedClubProfileIds[card.selectionKey];
+      return profiles.find(profile => profile.id === selectedId) || profiles[0];
+    }
+
+    function selectClubProfile(card, profileId) {
+      if (!card?.selectionKey || !profileId) return;
+      if ((card.clubProfiles || []).some(profile => profile.id === profileId)) {
+        selectedClubProfileIds[card.selectionKey] = profileId;
+      }
+    }
+
+    function clubProfileLabel(profile, index = 0) {
+      const parts = [];
+      if (profile?.club_name) parts.push(profile.club_name);
+      if (profile?.team_name) parts.push(profile.team_name);
+      const base = parts.join(' · ') || `Club ${index + 1}`;
+      return profile?.jersey ? `${base} (#${profile.jersey})` : base;
+    }
 
     const greetingHeading = Vue.computed(() => {
       const name = greetingNameFromEmail(props.accountEmail);
@@ -141,9 +175,10 @@ export const ParentHome = {
     }
 
     return {
-      selectedChildId, failedPhotos, athleteCards, greetingHeading, visiblePlayers,
+      selectedChildId, failedPhotos, selectedClubProfileIds, athleteCards, greetingHeading, visiblePlayers,
       filteredUpdates, childNamesSummary, playerGridClass,
-      playerInitials, firstNameOf, playerMeta, openUpdate, markPhotoFailed
+      playerInitials, firstNameOf, playerMeta, openUpdate, markPhotoFailed,
+      activeClubProfile, selectClubProfile, clubProfileLabel
     };
   },
   template: `
@@ -238,15 +273,29 @@ export const ParentHome = {
               </div>
             </div>
 
+            <!-- Multi-club profile switcher (keeps one permanent athlete card while targeting the selected club record) -->
+            <div v-if="player.clubProfiles.length > 1"
+              class="flex flex-wrap items-center gap-1.5"
+              role="group"
+              :aria-label="'Select club profile for ' + (player.preferred_name || 'player')">
+              <button v-for="(clubProfile, idx) in player.clubProfiles" :key="clubProfile.id" type="button"
+                @click="selectClubProfile(player, clubProfile.id)"
+                :aria-pressed="activeClubProfile(player).id === clubProfile.id"
+                :class="activeClubProfile(player).id === clubProfile.id ? 'border-[#8ad66b]/45 bg-[#418b31]/25 text-[#8ad66b] font-bold' : 'border-white/15 bg-[#0d2133]/70 text-slate-300 font-medium hover:text-white'"
+                class="min-h-8 rounded-full border px-2.5 py-1 text-[11px] transition-colors">
+                {{ clubProfileLabel(clubProfile, idx) }}
+              </button>
+            </div>
+
             <!-- Action Pills (Real Profile & Videos actions, never fake schedule chips) -->
             <div class="grid grid-cols-2 gap-1.5 pt-0.5">
-              <button type="button" @click="$emit('open-profile', player)"
-                :aria-label="'Open ' + (player.preferred_name || 'player') + ' profile'"
+              <button type="button" @click="$emit('open-profile', activeClubProfile(player))"
+                :aria-label="'Open ' + (activeClubProfile(player).preferred_name || player.preferred_name || 'player') + (player.clubProfiles.length > 1 ? ' (' + clubProfileLabel(activeClubProfile(player)) + ')' : '') + ' profile'"
                 class="sd-family-pill min-h-9 rounded-xl px-2.5 py-1.5 text-[11px] sm:text-xs font-bold transition-colors hover:bg-[#418b31]/30">
                 Profile
               </button>
-              <button type="button" @click="$emit('open-video', player)"
-                :aria-label="'Open private videos for ' + (player.preferred_name || 'this player')"
+              <button type="button" @click="$emit('open-video', activeClubProfile(player))"
+                :aria-label="'Open private videos for ' + (activeClubProfile(player).preferred_name || player.preferred_name || 'this player') + (player.clubProfiles.length > 1 ? ' (' + clubProfileLabel(activeClubProfile(player)) + ')' : '')"
                 class="sd-cta-ghost min-h-9 rounded-xl px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold transition-colors">
                 Videos
               </button>

@@ -13,8 +13,25 @@ export const ProfileApprovalPanel = {
   },
   emits: ['select-team', 'refresh-permissions'],
   setup(props, { emit }) {
+    const localSelectedTeamId = Vue.ref(props.selectedTeamId || '');
+
+    Vue.watch(() => props.selectedTeamId, value => {
+      localSelectedTeamId.value = value || '';
+    });
+
+    Vue.watch(() => props.playerId, () => {
+      localSelectedTeamId.value = props.selectedTeamId || '';
+    });
+
+    Vue.watch(() => props.teams, list => {
+      if (localSelectedTeamId.value && !(list || []).some(t => t.id === localSelectedTeamId.value)) {
+        localSelectedTeamId.value = '';
+      }
+    });
+
     const activeTeamId = Vue.computed(() => {
-      if (props.selectedTeamId && props.teams.some(t => t.id === props.selectedTeamId)) return props.selectedTeamId;
+      const candidate = localSelectedTeamId.value || props.selectedTeamId;
+      if (candidate && props.teams.some(t => t.id === candidate)) return candidate;
       if (props.teams.length === 1) return props.teams[0].id;
       return '';
     });
@@ -24,8 +41,9 @@ export const ProfileApprovalPanel = {
     );
 
     function chooseTeam(id) {
-      emit('select-team', id);
-      void props.controller.loadProfile(props.playerId, id || null);
+      if (id && !props.teams.some(t => t.id === id)) return;
+      localSelectedTeamId.value = id || '';
+      emit('select-team', id || '');
     }
 
     Vue.watch(

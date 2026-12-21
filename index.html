@@ -230,9 +230,12 @@
       <athlete-history-panel v-if="athleteV1Enabled && activeTab === 'team' && currentView === 'overview' && workspaceMode === 'family' && isVerifiedGuardian && !authError"
         :key="authUser.id + ':history'" :controller="athleteHistoryController" @refresh-permissions="reloadMemberships"></athlete-history-panel>
 
-      <additional-enrollment-panel v-if="athleteV1Enabled && activeTab === 'team' && currentView === 'overview' && workspaceMode === 'admin' && managedTeamSection === 'roster' && !authError && !managedRosterController.denied.value"
-        class="mt-4" :key="authUser.id + ':enroll:admin:' + managedRosterController.organizationId.value"
-        :controller="additionalEnrollmentController" mode="admin" :destination-teams="managedRosterController.teams.value"></additional-enrollment-panel>
+      <additional-enrollment-panel v-if="athleteV1Enabled && activeTab === 'team' && currentView === 'overview' && isManagedWorkspace && managedTeamSection === 'roster' && !authError && !managedRosterController.denied.value"
+        class="mt-4" :key="authUser.id + ':enroll:' + workspaceMode + ':' + managedRosterController.organizationId.value"
+        :controller="additionalEnrollmentController" :mode="workspaceMode"
+        :destination-teams="managedRosterController.teams.value"
+        :transfer-players="managedRosterController.rows.value"
+        :transfer-from-teams="managedRosterController.teams.value"></additional-enrollment-panel>
 
       <section v-if="workspaceMode === 'platform' && ['team', 'stats'].includes(activeTab) && currentView === 'overview'" class="sdl-panel mb-4 space-y-3 p-5" aria-label="Platform scope notice">
         <p class="text-xs font-bold uppercase tracking-wider text-emerald-300">Platform Administration Boundary</p>
@@ -290,7 +293,7 @@
           :key="authUser.id" :auth="loginController" :players="familyPlayers"></media-consent-panel>
         <additional-enrollment-panel v-if="athleteV1Enabled && activeTab === 'me' && workspaceMode === 'family' && isVerifiedGuardian && !authError"
           :key="authUser.id + ':enroll:family'" :controller="additionalEnrollmentController" mode="family"
-          :source-players="familyPlayers" :source-teams="ordinaryTeams"></additional-enrollment-panel>
+          :source-players="familyPlayers" :source-teams="familyGuardianTeams"></additional-enrollment-panel>
         <section class="sdl-panel space-y-3 p-4 sm:p-5" aria-label="Preferences">
           <h2 class="sdl-section-title">Preferences</h2>
           <label class="block max-w-sm text-sm font-semibold text-slate-200">Language
@@ -387,9 +390,10 @@
         <profile-approval-panel v-if="athleteV1Enabled && activeTab === 'team' && selectedPlayer && ['coach', 'admin', 'manager'].includes(workspaceMode)"
           class="mb-4" :key="workspaceMode + ':approval:' + selectedPlayer.id"
           :controller="profileApprovalController" :player-id="selectedPlayer.id"
-          :teams="workspaceMode === 'coach' ? coachTeams : managedRosterController.teams.value"
-          :selected-team-id="selectedPlayer.team_id || coachTeamId || managedRosterController.teamId.value || ''"
+          :teams="selectedPlayerApprovalTeams"
+          :selected-team-id="profileApprovalTeamId"
           :can-review-club="workspaceMode === 'coach'" :can-review-team="workspaceMode === 'coach'"
+          @select-team="selectProfileApprovalTeam"
           @refresh-permissions="reloadMemberships"></profile-approval-panel>
         <performance-workspace v-if="activeTab === 'team' && performancePlayers.some(row => row.id === selectedPlayer.id)"
           :auth="loginController" :mode="workspaceMode" :players="performancePlayers"
