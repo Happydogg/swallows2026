@@ -32,8 +32,10 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
   const isTeamCoach = computed(() => hasRole('coach'));
   const isOrgAdmin = computed(() => hasRole('club_admin'));
   const isTeamManager = computed(() => hasRole('manager'));
+  const isPlatformAdmin = computed(() => hasRole('platform_admin') && accountContext.value?.platform?.view === true);
+  const platformSensitiveWrite = computed(() => isPlatformAdmin.value && accountContext.value?.platform?.sensitive_write === true);
   const isVerifiedGuardian = computed(() => hasRole('guardian') && guardianLinks.value.some(m => m.status === 'verified'));
-  const isParentOnly = computed(() => !isTeamCoach.value && !isOrgAdmin.value && !isTeamManager.value && isVerifiedGuardian.value);
+  const isParentOnly = computed(() => !isTeamCoach.value && !isOrgAdmin.value && !isTeamManager.value && !isPlatformAdmin.value && isVerifiedGuardian.value);
 
   // Every session transition invalidates work started by the previous session,
   // even when a user signs out and back in with the same account.
@@ -309,7 +311,7 @@ export function useAuthSession({ onIdentityChange = () => {}, onAuthenticated = 
     inviteCode, inviteEmail,
     requestPhoneOtp, requestEmailOtp, verifyOtpCode, redeemInvitation, googleSignIn, recoverPassword, setNewPassword, recoveryMode, providerEnabled,
     orgMemberships, teamMemberships, guardianLinks, accountContext,
-    isTeamCoach, isOrgAdmin, isTeamManager, isVerifiedGuardian, isParentOnly,
+    isTeamCoach, isOrgAdmin, isTeamManager, isPlatformAdmin, platformSensitiveWrite, isVerifiedGuardian, isParentOnly,
     initializeAuth, signIn, signOut, registerEmail,reloadMemberships,
     captureIdentity, isCurrentIdentity, captureInvitationSession, isCurrentInvitationSession, disposeAuth
   };

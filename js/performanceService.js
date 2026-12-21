@@ -1,7 +1,8 @@
 // Performance uses narrow authenticated RPCs and has no media transport dependency.
-import { supabaseClient } from './config.js';
+import { supabaseClient, ATHLETE_V1_ENABLED } from './config.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Canonical units from public.sdl_measurement_protocols (direct RPC writes never convert or relabel units).
 const units = { exit_velo:'km/h', throwing_velo:'km/h', sprint_time:'s', broad_jump:'cm' };
 const statuses = ['pending', 'approved', 'rejected', 'correction_requested'];
 
@@ -27,7 +28,8 @@ export function validateMeasurement(form, protocols, correcting) {
   return { p_protocol:protocol.id, p_value:value, p_date:date, p_evidence:evidence, ...(correcting ? {p_reason:reason} : {}) };
 }
 
-export function createPerformanceService({auth,client=supabaseClient}) {
+export function createPerformanceService({auth,client=supabaseClient,athleteV1Enabled=ATHLETE_V1_ENABLED}) {
+  const isV1Enabled = () => Boolean(typeof athleteV1Enabled === 'function' ? athleteV1Enabled() : athleteV1Enabled);
   async function rpc(name, args, signal) {
     const identity = auth.captureIdentity();
     if (signal?.aborted || !auth.isCurrentIdentity(identity)) throw new DOMException('Session changed','AbortError');
@@ -78,19 +80,28 @@ export function createPerformanceService({auth,client=supabaseClient}) {
       const data = await rpc('sdl_004_pilot_workspace',undefined,signal);
       if (!Array.isArray(data?.protocols) || !data.protocols.length ||
           data.protocols.some(row => !row || typeof row.id !== 'string' || typeof row.label !== 'string' ||
-            !Object.hasOwn(units,row.metric) || units[row.metric] !== row.unit) ||
+            !Object.hasOwn(units, row.metric) || units[row.metric] !== row.unit) ||
           new Set(data.protocols.map(row => row.id)).size !== data.protocols.length) {
         throw new Error('The active measurement protocols are unavailable.');
       }
-      return data.protocols.map(({id,label,unit})=>({id,label,unit}));
+      return data.protocols.map(({id,label,unit,metric})=>({id,label,unit,metric}));
     },
     history:(player,signal)=>records({p_player:identifier(player),p_status:'all'},signal),
     queue:(team,signal)=>records({p_team:identifier(team),p_status:'pending'},signal),
-    submit:(player,measurement,official,key,signal,teamId=null)=>receipt(
-      teamId === null ? 'sdl_004_pilot_submit_performance' : 'sdl_004_pilot_submit_team_performance', {
-        ...measurement,p_player:identifier(player),p_official:official,p_key:identifier(key),
-        ...(teamId === null ? {} : {p_team:identifier(teamId)})
-      },signal,official ? 'approved' : 'pending'),
+    submit:(player,measurement,official,key,signal,teamId=null)=>{
+      if (!isV1Enabled()) {
+        // Pre-V1 compatibility: never call undeployed sdl_004_pilot_submit_team_performance when V1 is disabled.
+        return receipt('sdl_004_pilot_submit_performance',{
+          ...measurement,p_player:identifier(player),p_official:official,p_key:identifier(key)
+        },signal,official ? 'approved' : 'pending');
+      }
+      if (!teamId) {
+        return Promise.reject(Object.assign(new Error('Select an authorized team before submitting a measurement.'), { status: 400 }));
+      }
+      return receipt('sdl_004_pilot_submit_team_performance',{
+        ...measurement,p_player:identifier(player),p_team:identifier(teamId),p_official:official,p_key:identifier(key)
+      },signal,official ? 'approved' : 'pending');
+    },
     correct:(prior,measurement,key,signal)=>receipt('sdl_v5_correct_official',{
       ...measurement,p_prior:identifier(prior),p_request:identifier(key)
     },signal,'approved'),

@@ -62,7 +62,8 @@ export async function harness(t, initialUser = null, options = {}) {
       onAuthStateChange(callback) {
         h.authCallback = callback;
         return { data: { subscription: { unsubscribe() { h.unsubscribed++; } } } };
-      }
+      },
+      get mfa() { return h.mfa; }
     },
     from(table) {
       const entry = { table, userId: h.user?.id, columns: null, filters: [] };
@@ -137,6 +138,7 @@ export async function harness(t, initialUser = null, options = {}) {
       // Synthetic test only: simulate separate legal/backend release approval.
       if(options.consent02Accepted===true&&file===path.join(root,'js/onboardingConsent02.js'))source=source.replace(/CONSENT02_RELEASE_ACCEPTED=globalThis\.location\?\.origin==='https:\/\/sdl-ux-live\.pages\.dev'/,'CONSENT02_RELEASE_ACCEPTED=true');
       if(options.submissionsEnabled===true&&file===path.join(root,'js/config.js'))source=source.replace('SUBMISSION_FEATURES_ENABLED = false','SUBMISSION_FEATURES_ENABLED = true');
+      if(options.athleteV1Enabled===true&&file===path.join(root,'js/config.js'))source=source.replace('ATHLETE_V1_ENABLED = false','ATHLETE_V1_ENABLED = true');
       modules.set(file,new vm.SourceTextModule(source,{context,identifier:file}));
     }
     return modules.get(file);

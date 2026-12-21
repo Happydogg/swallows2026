@@ -25,6 +25,8 @@ import { useManagedStaff } from '../composables/useManagedStaff.js';
 import { StaffManagementPanel } from '../components/StaffManagementPanel.js';
 import { useClubAdministration } from '../composables/useClubAdministration.js';
 import { StaffInvitationsPanel } from '../components/StaffInvitationsPanel.js';
+import { usePlatformAdministration } from '../composables/usePlatformAdministration.js';
+import { PlatformAdminWorkspace } from '../components/PlatformAdminWorkspace.js';
 import { usePlayers } from '../composables/usePlayers.js';
 import { useSessions } from '../composables/useSessions.js';
 import { useEnrollmentAdmin } from '../composables/useEnrollmentAdmin.js';
@@ -49,12 +51,20 @@ import { ParentHome } from '../components/ParentHome.js';
 import { StatsHub } from '../components/StatsHub.js';
 import { AuthorizedStatsBoard } from '../components/AuthorizedStatsBoard.js';
 import { useAuthorizedStatsBoard } from '../composables/useAuthorizedStatsBoard.js';
+import { useParentRecentUpdates } from '../composables/useParentRecentUpdates.js';
 import { StagingDataBrowser } from '../components/StagingDataBrowser.js';
 import { AvatarManager } from '../components/AvatarManager.js';
 import { useAvatarManager } from '../composables/useAvatarManager.js';
 import { publicAvatarOrFallback } from './avatarService.js';
 import { InviteOnboarding } from '../components/InviteOnboarding.js';
-import {SUPABASE_URL,SUPABASE_ANON_KEY,supabaseClient} from './config.js';
+import {SUPABASE_URL,SUPABASE_ANON_KEY,supabaseClient,ATHLETE_V1_ENABLED} from './config.js';
+import {createPrivateMediaService} from './privateMediaService.js';
+import {useAthleteHistory} from '../composables/useAthleteHistory.js';
+import {useAdditionalEnrollment} from '../composables/useAdditionalEnrollment.js';
+import {useProfileApproval} from '../composables/useProfileApproval.js';
+import {AthleteHistoryPanel} from '../components/AthleteHistoryPanel.js';
+import {AdditionalEnrollmentPanel} from '../components/AdditionalEnrollmentPanel.js';
+import {ProfileApprovalPanel} from '../components/ProfileApprovalPanel.js';
 import {createGuardianOnboardingService} from './guardianOnboardingService.js';
 import {useGuardianInvitation} from '../composables/useGuardianInvitation.js';
 import {AccountLegalPanel} from '../components/AccountLegalPanel.js';
@@ -76,7 +86,7 @@ const { createApp, ref, onMounted, onUnmounted, markRaw, computed } = Vue;
 createApp({
   components: {
     PilotWorkspace, PerformanceInbox, LoginLanding, AppShell, CoachHome, ParentHome, StatsHub, AuthorizedStatsBoard, StagingDataBrowser, AvatarManager, InviteOnboarding, GuardianInvitationCenter, AccountFamilyPanel, AccountLegalPanel, AppHeader, TeamOverview, CoachTeamRoster, PlayerFormModal, PlayerProfile, PrivateMediaPanel, MediaConsentPanel, MediaPublicationPanel, ClubhouseMediaPanel, SubmissionWorkspace, ClubEnrollmentAdmin,
-    SessionFormModal, UploadVideoModal, ArAnalyzerModal, ManagedRoster, StaffManagementPanel, StaffInvitationsPanel, PerformanceWorkspace, ActionCenter, VideoReviewInbox, VideoLibrary, CoachBatchUpload, TeamCrest
+    SessionFormModal, UploadVideoModal, ArAnalyzerModal, ManagedRoster, StaffManagementPanel, StaffInvitationsPanel, PlatformAdminWorkspace, PerformanceWorkspace, ActionCenter, VideoReviewInbox, VideoLibrary, CoachBatchUpload, TeamCrest, AthleteHistoryPanel, AdditionalEnrollmentPanel, ProfileApprovalPanel
   },
   setup() {
     const savedLang = localStorage.getItem('swallows_lang');
@@ -146,13 +156,14 @@ createApp({
       ...(auth.isTeamCoach.value ? [{id:'coach',label:'Coach'}] : []),
       ...(auth.isVerifiedGuardian.value ? [{id:'family',label:'Family'}] : []),
       ...(auth.isOrgAdmin.value ? [{id:'admin',label:'Club Admin'}] : []),
-      ...(auth.isTeamManager.value ? [{id:'manager',label:'Team Manager'}] : [])
+      ...(auth.isTeamManager.value ? [{id:'manager',label:'Team Manager'}] : []),
+      ...(auth.isPlatformAdmin.value ? [{id:'platform',label:'Platform Admin'}] : [])
     ]);
     const workspaceMode = computed(() => {
       if (workspaceOptions.value.some(option => option.id === requestedWorkspace.value)) return requestedWorkspace.value;
       return workspaceOptions.value[0]?.id || 'member';
     });
-    const managedRoster = useManagedRoster({auth, mode: workspaceMode, onUpdated: () => {
+    const managedRoster = useManagedRoster({auth, mode: workspaceMode, athleteV1Enabled: ATHLETE_V1_ENABLED, onUpdated: () => {
       // A successful roster mutation invalidates cached player projections and photos.
       selectedPlayer.value = null;
       currentView.value = 'overview';
@@ -233,6 +244,30 @@ createApp({
         return ok;
       }
     });
+    const reconcilePlatformContext = async ({ targetSection = 'overview', targetClubId = '' } = {}) => {
+      const priorUserId = auth.authUser.value?.id;
+      await auth.reloadMemberships();
+      if (!priorUserId || auth.authUser.value?.id !== priorUserId || auth.authError.value || !auth.isPlatformAdmin.value) {
+        return false;
+      }
+      clearWorkspaceState();
+      requestedWorkspace.value = 'platform';
+      activeTab.value = 'home';
+      currentView.value = 'overview';
+      await platformAdmin.initialize();
+      if (targetSection && targetSection !== 'overview') {
+        await platformAdmin.openSection(targetSection, { clubId: targetClubId });
+      } else if (targetClubId) {
+        await platformAdmin.openSection('clubs', { clubId: targetClubId });
+      }
+      return true;
+    };
+    const platformAdmin = usePlatformAdministration({
+      auth,
+      mode: workspaceMode,
+      client: supabaseClient,
+      onReloadContext: reconcilePlatformContext
+    });
     const managedClubName = computed(() =>
       managedRoster.organizations.value.find(o => o.id === managedRoster.organizationId.value)?.name || 'Authorized club');
     const managedStaffScopeLabel = computed(() => {
@@ -258,10 +293,21 @@ createApp({
     const performancePlayers = computed(() => {
       if (auth.authError.value || !auth.authUser.value) return [];
       const rows = isManagedWorkspace.value ? managedRoster.rows.value : statsBoard.players.value;
-      return [...new Map(rows.map(row=>[row.id,row])).values()];
+      const scoped = new Map();
+      for (const row of rows) {
+        const prior = scoped.get(row.id);
+        scoped.set(row.id, ATHLETE_V1_ENABLED && workspaceMode.value === 'coach'
+          ? {...row, team_ids: [...new Set([...(prior?.team_ids ?? []),row.team_id].filter(Boolean))]}
+          : row);
+      }
+      return [...scoped.values()];
     });
-    const performanceReviewTeams = computed(() => workspaceMode.value==='coach'
-      ? coachTeams.value.filter(team=>!coachTeamId.value || team.id===coachTeamId.value) : []);
+    const performanceTeams = computed(() => {
+      if (workspaceMode.value === 'coach') return coachTeams.value.filter(team=>!coachTeamId.value || team.id===coachTeamId.value);
+      if (!ATHLETE_V1_ENABLED) return [];
+      if (isManagedWorkspace.value) return managedRoster.teams.value;
+      return workspaceMode.value === 'family' ? ordinaryTeams.value.filter(team=>team.roles.includes('guardian')) : [];
+    });
     // Staging player projection: never promote viewer choice to authorization.
     const visibleStagingPlayers = computed(() => {
       if (auth.authError.value) return [];
@@ -275,6 +321,37 @@ createApp({
       ['https://sdl-staging.pages.dev','https://sdl-ux-live.pages.dev',
         'http://127.0.0.1:5500','http://localhost:5500'].includes(window.location.origin)
     );
+    const parentRecentUpdates = useParentRecentUpdates({
+      auth, familyPlayers, workspaceMode, activeTab, mediaOriginAllowed
+    });
+    const historyMediaService = markRaw(createPrivateMediaService({ auth }));
+    const athleteHistory = useAthleteHistory({
+      auth,
+      workspaceMode,
+      enabled: ATHLETE_V1_ENABLED,
+      mediaService: historyMediaService,
+      onUnauthorized: () => { void auth.reloadMemberships(); }
+    });
+    const additionalEnrollment = useAdditionalEnrollment({
+      auth,
+      enabled: ATHLETE_V1_ENABLED,
+      onEnrollmentApproved: () => { void refreshManagedContext(); },
+      onTransferCompleted: () => { void auth.reloadMemberships(); },
+      onUnauthorized: () => { void auth.reloadMemberships(); }
+    });
+    const profileApproval = useProfileApproval({
+      auth,
+      enabled: ATHLETE_V1_ENABLED,
+      onUnauthorized: () => { void auth.reloadMemberships(); }
+    });
+    const openFamilyHistory = () => {
+      navigateTab('team');
+      if (ATHLETE_V1_ENABLED && workspaceMode.value === 'family') {
+        void athleteHistory.loadAthletes().then(ok => {
+          if (ok && athleteHistory.selectedAthleteId.value) void athleteHistory.loadHistory();
+        });
+      }
+    };
     const changeWorkspace = async requested => {
       if (!workspaceOptions.value.some(option => option.id === requested) || requested === workspaceMode.value || !canLeaveBatch()) return;
       clearWorkspaceState();
@@ -475,6 +552,14 @@ createApp({
           await managedRoster.fetchPage();
           return;
         }
+        // PA-04: Isolated Platform Administration reads (no player/session/media fetches).
+        if (workspaceMode.value === 'platform' && auth.isPlatformAdmin.value) {
+          players.value = [];
+          sessions.value = [];
+          drillVideos.value = [];
+          await platformAdmin.initialize();
+          return;
+        }
         // Unlinked users and restricted platform-only accounts receive no data.
         players.value = [];
         sessions.value = [];
@@ -493,7 +578,7 @@ createApp({
       const current = () => auth.isCurrentIdentity(identity) && revision === workspaceRevision && !auth.authError.value;
       if (current() && ['coach','family'].includes(workspaceMode.value)) void arAnalyzer.initPoseTracker();
       await fetchAllData();
-      if (!current() || workspaceMode.value === 'manager' || workspaceMode.value === 'member') return;
+      if (!current() || workspaceMode.value === 'manager' || workspaceMode.value === 'member' || workspaceMode.value === 'platform') return;
       if (workspaceMode.value === 'admin' && !managedRoster.rows.value.length) return;
       await avatarManager.load();
       if (!current()) return;
@@ -694,6 +779,7 @@ createApp({
       if (keepManagedScope) managedRoster.clear(); else { managedRoster.reset(); managedTeamSection.value = 'roster'; }
       managedStaff.clear();
       clubAdmin.clear();
+      platformAdmin.clear();
       photoDirectoryOpen.value = false;
       if (!keepCoachScope) { coachOrganizationId.value=''; coachTeamId.value=''; }
       players.value = [];
@@ -711,6 +797,10 @@ createApp({
       privateMedia.resetMedia();
       avatarManager.reset();
       statsBoard.reset();
+      parentRecentUpdates.reset();
+      athleteHistory.reset();
+      additionalEnrollment.reset();
+      profileApproval.reset();
       submissionWorkspace.reset();
       enrollmentAdmin.reset();
       pilotWorkspace.reset();
@@ -759,7 +849,7 @@ createApp({
     const signInAndLoad = () => auth.signIn();
     const signOutAndClear = () => {initialInvitation='';registration.reset();invitationEntryStatus.value='';return auth.signOut();};
     onMounted(() => auth.initializeAuth());
-    onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();guardianInvitation.reset();registration.reset();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
+    onUnmounted(() => { videos.reset();reviewQueue.reset();privateMedia.resetMedia();guardianInvitation.reset();registration.reset();platformAdmin.clear();parentRecentUpdates.reset();athleteHistory.dispose();additionalEnrollment.dispose();profileApproval.dispose();auth.disposeAuth(); submissionWorkspace.dispose(); enrollmentAdmin.dispose();pilotWorkspace.dispose(); });
 
     return {
       currentLang, t, saveLanguage, loading, isSaving, currentView, overviewTab, activeTab, workspaceMode, familyPlayers, visibleStagingPlayers, coachRosterDisplay, mediaOriginAllowed, statsFamilyCards: submissionWorkspace.cards, navigateTab, changeWorkspace, pendingInvitation, invitationEntryStatus, dismissInvitePrompt, onboardingVideoResult, auth02Available:AUTH02_LEGAL_READ_ACCEPTED, guardianService, registration:markRaw(registration), guardianInvitation:markRaw(guardianInvitation), searchQuery,
@@ -781,10 +871,14 @@ createApp({
       privateMediaController: markRaw(privateMedia), videoSection, videoSectionBusy, changeVideoSection, publicationPanel, isVideoLibrary, videoModeration,
       videos:markRaw(videos),videoDestinations,videoRoster,batchPage,batchAllowed,changeVideoStaff,changeVideoReview,changeVideoTeamView,
       reviewScope,reviewQueue:markRaw(reviewQueue),actionCenterItems,actionCenterStatus,openActionCenter,
-      statsBoardController: markRaw(statsBoard), performancePlayers, performanceReviewTeams, refreshPerformanceHistory,
+      statsBoardController: markRaw(statsBoard), parentRecentUpdates: markRaw(parentRecentUpdates), performancePlayers, performanceTeams, refreshPerformanceHistory,
+      athleteV1Enabled: ATHLETE_V1_ENABLED, athleteHistoryController: markRaw(athleteHistory),
+      additionalEnrollmentController: markRaw(additionalEnrollment), profileApprovalController: markRaw(profileApproval),
+      openFamilyHistory,
        avatarController: markRaw(avatarManager),
       managedRosterController: markRaw(managedRoster), managedStaffController: markRaw(managedStaff),
       clubAdminController: markRaw(clubAdmin), managedClubName,
+      platformAdminController: markRaw(platformAdmin), reconcilePlatformContext,
       managedTeamSection, managedStaffScopeLabel, openManagedSection, openManagedPhotos, openInviteForTeam,
       switchManagerToClubAdminStaff, refreshManagedContext, photoDirectoryOpen,
       workspaceOptions, isManagedWorkspace,

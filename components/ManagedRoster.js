@@ -8,6 +8,7 @@ export const ManagedRoster = {
     controller: { type: Object, required: true },
     staffController: { type: Object, default: null },
     clubAdminController: { type: Object, default: null },
+    athleteV1Enabled: { type: Boolean, default: false },
     avatarPhotos: { type: Object, default: () => ({}) },
     home: Boolean,
     scopeOnly: Boolean,
@@ -49,9 +50,12 @@ export const ManagedRoster = {
       managedPlayerId.value = '';
     });
 
+    const v1Enabled = Vue.computed(() =>
+      Boolean(props.athleteV1Enabled || props.controller.athleteV1Enabled?.value));
+
     return {
       search, managedPlayerId, visible, activeOrg, activeTeam, heroName,
-      settingsTargetTeam, toggleManage, canToggleTeam, openTeamFromHome
+      settingsTargetTeam, toggleManage, canToggleTeam, openTeamFromHome, v1Enabled
     };
   },
   template: `
@@ -513,6 +517,46 @@ export const ManagedRoster = {
               class="sdl-secondary px-4 py-2 text-xs font-semibold disabled:opacity-50">Refresh authorized roster</button>
           </div>
 
+          <form v-if="v1Enabled && controller.teamProfileDraft?.value" @submit.prevent="controller.saveTeamProfile()"
+            class="space-y-3 rounded-xl border border-cyan-500/50 bg-slate-900/80 p-4" aria-label="Edit team-specific jersey and position">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h2 class="font-bold text-white">Team jersey &amp; position · {{ controller.teamProfileDraft.value.teamName }}</h2>
+                <p class="text-xs sdl-muted">
+                  Editing <strong>{{ controller.teamProfileDraft.value.playerName }}</strong> for <strong>{{ controller.teamProfileDraft.value.teamName }}</strong> only. Leading zeros (e.g. 07) are preserved and checked for team conflicts. Other teams stay unchanged.
+                </p>
+              </div>
+              <button type="button" :disabled="controller.writeBusy.value" @click="controller.cancelTeamProfileEdit()"
+                class="sdl-secondary px-3 py-1.5 text-xs font-semibold">Close</button>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="block text-sm font-semibold">Team jersey (1–2 digits, leading zeros kept)
+                <input v-model="controller.teamProfileDraft.value.jersey" required maxlength="2" pattern="[0-9]{1,2}" inputmode="numeric"
+                  :disabled="controller.writeBusy.value"
+                  class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 font-mono text-sm" />
+              </label>
+              <label class="block text-sm font-semibold">Team position (leave blank to clear)
+                <input v-model="controller.teamProfileDraft.value.position" maxlength="60" placeholder="e.g. P, SS, OF"
+                  :disabled="controller.writeBusy.value"
+                  class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm" />
+              </label>
+            </div>
+            <label class="block text-sm font-semibold">Audit reason (required)
+              <textarea v-model="controller.teamProfileDraft.value.reason" required minlength="1" maxlength="500" rows="2"
+                placeholder="e.g. Assigned jersey #07 and pitcher position for U10 team"
+                :disabled="controller.writeBusy.value"
+                class="mt-1.5 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 text-sm"></textarea>
+            </label>
+            <div class="flex flex-wrap gap-2">
+              <button type="submit" :disabled="controller.writeBusy.value || controller.loading.value"
+                class="sdl-primary px-4 py-2.5 text-sm font-semibold disabled:opacity-50">
+                {{ controller.writeBusy.value ? 'Saving…' : 'Save team jersey & position' }}
+              </button>
+              <button type="button" :disabled="controller.writeBusy.value" @click="controller.cancelTeamProfileEdit()"
+                class="sdl-secondary px-4 py-2.5 text-sm font-semibold">Cancel</button>
+            </div>
+          </form>
+
           <form v-if="controller.pendingChange.value" @submit.prevent="controller.commitRosterChange()"
             class="space-y-3 rounded-xl border border-amber-600/60 bg-amber-950/20 p-4" aria-label="Confirm team membership change">
             <h2 class="font-bold">Review team assignment</h2>
@@ -543,6 +587,10 @@ export const ManagedRoster = {
             class="sdl-panel p-5 text-sm sdl-muted">No authorized teams or clubs are available.</p>
           <p v-else-if="!controller.rows.value.length" class="sdl-panel p-5 text-sm sdl-muted">No players in this authorized scope.</p>
           <template v-else>
+            <p v-if="v1Enabled && !controller.teamId.value && controller.role.value === 'club_admin' && controller.teams.value.length > 1"
+              class="sdl-inset px-3.5 py-2.5 text-xs text-slate-300">
+              Select a specific team above to view and edit authoritative team-specific jerseys and positions.
+            </p>
             <div class="flex flex-wrap items-end justify-between gap-2">
               <label class="block min-w-[220px] flex-1 text-xs font-semibold sdl-muted">Search loaded players
                 <input v-model="search" type="search" placeholder="Search name or #jersey…"
@@ -558,15 +606,18 @@ export const ManagedRoster = {
                     class="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
                     <span class="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-blue-950 font-mono text-sm font-black text-cyan-300">
                       <img v-if="avatarPhotos[row.id]" :src="avatarPhotos[row.id]" alt="" class="h-full w-full object-cover object-top" referrerpolicy="no-referrer" />
-                      <span v-else>#{{ row.jersey || '–' }}</span>
+                      <span v-else>{{ !v1Enabled || controller.teamId.value ? '#' + (row.jersey || '–') : (row.team_ids.length + 'T') }}</span>
                     </span>
                     <span class="min-w-0 flex-1">
                       <span class="block truncate font-bold">{{ row.preferred_name || 'Player' }}</span>
                       <span class="block truncate text-xs sdl-muted">
-                        <span v-if="avatarPhotos[row.id]" class="font-mono font-semibold">#{{ row.jersey || '–' }} · </span>
+                        <span v-if="(!v1Enabled || controller.teamId.value) && avatarPhotos[row.id]" class="font-mono font-semibold">#{{ row.jersey || '–' }} · </span>
                         {{ row.team_name || 'Club roster' }}
                       </span>
-                      <span class="block truncate text-xs sdl-muted">{{ row.position || 'Position not set' }} · {{ row.throws || '–' }}/{{ row.bats || '–' }}</span>
+                      <span class="block truncate text-xs sdl-muted">
+                        <template v-if="!v1Enabled || controller.teamId.value">{{ row.position || 'Position not set' }} · {{ row.throws || '–' }}/{{ row.bats || '–' }}</template>
+                        <template v-else>{{ row.team_ids.length }} team{{ row.team_ids.length === 1 ? '' : 's' }} · {{ row.throws || '–' }}/{{ row.bats || '–' }}</template>
+                      </span>
                     </span>
                   </button>
                   <button type="button" :aria-expanded="managedPlayerId === row.id"
@@ -594,6 +645,12 @@ export const ManagedRoster = {
                     </template>
                   </div>
                   <div class="flex flex-wrap gap-2 pt-1">
+                    <button v-if="v1Enabled && controller.teamId.value && row.team_ids.includes(controller.teamId.value)" type="button"
+                      :disabled="controller.writeBusy.value || controller.loading.value"
+                      @click="controller.openTeamProfileEdit(row, controller.teamId.value)"
+                      class="sdl-secondary px-3.5 py-2 text-xs font-semibold disabled:opacity-50">
+                      Edit team jersey &amp; position
+                    </button>
                     <button type="button" @click="$emit('open-profile', row)" class="sdl-primary px-3.5 py-2 text-xs font-semibold">View profile</button>
                   </div>
                 </div>

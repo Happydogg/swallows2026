@@ -1,10 +1,13 @@
+import { ATHLETE_V1_ENABLED } from '../js/config.js';
 import { fetchManagedRoster } from '../js/accountContextService.js';
 import { createManagedRosterAdminService } from '../js/managedRosterAdminService.js';
 
 // All selectors derive from effective server scopes, including CA's derived teams.
 export function useManagedRoster({ auth, mode, load = fetchManagedRoster,
-  adminService = createManagedRosterAdminService({auth}), onUpdated = () => {},
+  athleteV1Enabled = ATHLETE_V1_ENABLED,
+  adminService = createManagedRosterAdminService({ auth, athleteV1Enabled }), onUpdated = () => {},
   createRequestId = () => globalThis.crypto?.randomUUID?.() } = {}) {
+  const isV1Enabled = Vue.computed(() => Boolean(typeof athleteV1Enabled === 'function' ? athleteV1Enabled() : Vue.unref(athleteV1Enabled)));
   const organizationId = Vue.ref(''), teamId = Vue.ref('');
   const rows = Vue.ref([]), nextAfter = Vue.ref(null), loading = Vue.ref(false);
   const error = Vue.ref(''), denied = Vue.ref(false);
@@ -12,6 +15,7 @@ export function useManagedRoster({ auth, mode, load = fetchManagedRoster,
   const registrationOpen = Vue.ref(false);
   const registration = Vue.ref({ teamId:'', name:'', jersey:'', reason:'', requestKey:'' });
   const pendingChange = Vue.ref(null);
+  const teamProfileDraft = Vue.ref(null);
   const role = Vue.computed(() => mode.value === 'admin' ? 'club_admin' : mode.value === 'manager' ? 'manager' : '');
   const organizations = Vue.computed(() => (auth.accountContext.value?.organizations || [])
     .filter(row => row.roles.includes(role.value)));
@@ -28,6 +32,7 @@ export function useManagedRoster({ auth, mode, load = fetchManagedRoster,
     registrationOpen.value = false;
     registration.value = { teamId:'', name:'', jersey:'', reason:'', requestKey:'' };
     pendingChange.value = null;
+    teamProfileDraft.value = null;
   }
   function reset() { clear(); organizationId.value = ''; teamId.value = ''; }
   function chooseOrganization(id) {
@@ -105,6 +110,35 @@ export function useManagedRoster({ auth, mode, load = fetchManagedRoster,
   function cancelRosterChange() {
     if (!writeBusy.value) { pendingChange.value = null; writeError.value = ''; }
   }
+  function openTeamProfileEdit(row, targetTeamId = teamId.value) {
+    if (!isV1Enabled.value) return false;
+    if (loading.value || writeBusy.value || denied.value || !row || !targetTeamId ||
+        !rows.value.some(existing => existing.id === row.id) ||
+        !teams.value.some(team => team.id === targetTeamId) ||
+        !row.team_ids.includes(targetTeamId)) return false;
+    cancelRegistration();
+    pendingChange.value = null;
+    writeError.value = '';
+    writeNotice.value = '';
+    const team = teams.value.find(t => t.id === targetTeamId);
+    const currentJersey = row.jersey === null || row.jersey === undefined ? '' : String(row.jersey);
+    const currentPosition = row.position || '';
+    teamProfileDraft.value = {
+      playerId: row.id,
+      playerName: row.preferred_name || 'Player',
+      teamId: targetTeamId,
+      teamName: team?.name || 'Team',
+      jersey: currentJersey,
+      position: currentPosition,
+      expectedJersey: currentJersey === '' ? null : currentJersey,
+      expectedPosition: currentPosition === '' ? null : currentPosition,
+      reason: ''
+    };
+    return true;
+  }
+  function cancelTeamProfileEdit() {
+    if (!writeBusy.value) { teamProfileDraft.value = null; writeError.value = ''; }
+  }
   async function runWrite(action, success) {
     if (!role.value || !organizationId.value || auth.authError.value ||
         denied.value || loading.value || writeBusy.value) return false;
@@ -119,7 +153,7 @@ export function useManagedRoster({ auth, mode, load = fetchManagedRoster,
       await action({ signal:controller.signal });
       if (!current()) return false;
       writeRequest = null; writeBusy.value = false;
-      registrationOpen.value = false; pendingChange.value = null;
+      registrationOpen.value = false; pendingChange.value = null; teamProfileDraft.value = null;
       onUpdated();
       await fetchPage();
       if (auth.isCurrentIdentity(identity) && role.value === scoped.role &&
@@ -139,7 +173,7 @@ export function useManagedRoster({ auth, mode, load = fetchManagedRoster,
         return false;
       }
       writeError.value = cause.message || 'Roster update could not be confirmed. Refresh before retrying.';
-      if (cause.status === 409) pendingChange.value = null;
+      if (cause.status === 409) { pendingChange.value = null; teamProfileDraft.value = null; }
       return false;
     } finally {
       if (writeRequest === controller) { writeRequest = null; writeBusy.value = false; }
@@ -160,9 +194,31 @@ export function useManagedRoster({ auth, mode, load = fetchManagedRoster,
     return runWrite(options => adminService.setRoster(args, options),
       pending.add ? 'Player assigned to the selected team.' : 'Team assignment ended; player history preserved.');
   }
+  async function saveTeamProfile() {
+    if (!isV1Enabled.value) return false;
+    const draft = teamProfileDraft.value;
+    if (!draft) return false;
+    const args = {
+      role: role.value,
+      organizationId: organizationId.value,
+      teamId: draft.teamId,
+      playerId: draft.playerId,
+      jersey: draft.jersey,
+      position: draft.position.trim() ? draft.position.trim() : null,
+      expectedJersey: draft.expectedJersey,
+      expectedPosition: draft.expectedPosition,
+      reason: draft.reason
+    };
+    return runWrite(
+      options => adminService.setTeamProfile(args, options),
+      `Saved ${draft.teamName} jersey (#${draft.jersey.trim()}) and position. Only ${draft.teamName} team review is affected.`
+    );
+  }
   return { role, organizations, teams, organizationId, teamId, rows, loading, error, denied, nextAfter,
-    writeBusy, writeError, writeNotice, registrationOpen, registration, pendingChange,
+    athleteV1Enabled: isV1Enabled,
+    writeBusy, writeError, writeNotice, registrationOpen, registration, pendingChange, teamProfileDraft,
     reset, clear, initialize, chooseOrganization, chooseTeam, fetchPage,
     openRegistration, cancelRegistration, registerPlayer,
-    prepareRosterChange, cancelRosterChange, commitRosterChange };
+    prepareRosterChange, cancelRosterChange, commitRosterChange,
+    openTeamProfileEdit, cancelTeamProfileEdit, saveTeamProfile };
 }

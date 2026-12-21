@@ -69,6 +69,13 @@ test('performance scope holds for coaches, managers, club admins and accounts wi
   await assert.rejects(as(coach,legacy(peer,1201)),{code:'PT409'});
   await assert.rejects(as(coach,official(b,peer,1202)),{code:'42501'});
   await assert.rejects(as(parent,official(b,peer,1203)),{code:'42501'});
+  await assert.rejects(as(teammate,official(b,peer,1210)),{code:'42501'});
+  const managerEntry=await receive(as,parent,official(team,peer,1211));
+  const clubEntry=await receive(as,adminUser,official(b,peer,1212));
+  assert.deepEqual([managerEntry.status,clubEntry.status],['approved','approved']);
+  const stored=await owner(`SELECT team_id,source_kind FROM public.sdl_performance_submissions
+    WHERE id IN ('${managerEntry.id}','${clubEntry.id}') ORDER BY source_kind;`);
+  assert.deepEqual(stored,[{team_id:b,source_kind:'club_admin'},{team_id:team,source_kind:'manager'}]);
   const owned=await receive(as,outsider,official(b,peer,1204));
   const replay=await receive(as,outsider,official(b,peer,1204));
   assert.deepEqual(replay,owned);

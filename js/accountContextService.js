@@ -19,9 +19,17 @@ async function rpc(client, name, args, signal) {
   if (signal && typeof request.abortSignal === 'function') request = request.abortSignal(signal);
   const { data, error } = await request;
   if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-  if (error) throw Object.assign(new Error(error.message || 'Authorized data is unavailable.'), {
-    status: error.code === '42501' || error.status === 401 || error.status === 403 ? 403 : 503
-  });
+  if (error) {
+    if (error.code === '54000') {
+      throw Object.assign(new Error('Account discovery limit exceeded (500 teams or clubs). Contact platform support to resolve account scope.'), {
+        status: 503,
+        code: '54000'
+      });
+    }
+    throw Object.assign(new Error(error.message || 'Authorized data is unavailable.'), {
+      status: error.code === '42501' || error.status === 401 || error.status === 403 ? 403 : 503
+    });
+  }
   return data;
 }
 
@@ -61,12 +69,34 @@ export async function fetchAccountContext(userId, { client = supabaseClient, sig
 }
 
 export async function fetchManagedRoster(context, { role, organizationId, teamId = null, after = null, limit = 100 },
+  options = {}) {
+  if (!['club_admin', 'manager'].includes(role) || !organizationId) throw invalid();
+  return fetchRoster(context, {role,organizationId,teamId,after,limit}, options);
+}
+
+export async function fetchPerformancePlayer(context, {role, playerId, teamId}, options = {}) {
+  if (!['coach','guardian'].includes(role) || !validId(playerId)) throw invalid();
+  const team = role === 'coach' && context?.teams.find(row => row.id === teamId && row.roles.includes('coach'));
+  if (role === 'coach' && !team) throw invalid();
+  let after = null;
+  do {
+    const page = await fetchRoster(context, {
+      role, organizationId: team ? team.organization_id : null,
+      teamId: team ? team.id : null, after, limit: 100
+    }, options);
+    const row = page.rows.find(item => item.id === playerId);
+    if (row) return row;
+    after = page.nextAfter;
+  } while (after && after < playerId);
+  return null;
+}
+
+async function fetchRoster(context, {role,organizationId,teamId,after,limit},
   { client = supabaseClient, signal } = {}) {
-  // Only the newly approved CA/TM UI is connected here. No Platform Admin route.
-  if (!['club_admin', 'manager'].includes(role) || !context?.roles?.includes(role) ||
-      !context.organizations.some(row => row.id === organizationId && row.roles.includes(role))) throw invalid();
-  const teams = context.teams.filter(row => row.organization_id === organizationId && row.roles.includes(role));
-  if ((role === 'manager' && !teamId) || (teamId && !teams.some(row => row.id === teamId))) throw invalid();
+  if (!context?.roles?.includes(role) || (organizationId && !context.organizations
+    .some(row => row.id === organizationId && row.roles.includes(role)))) throw invalid();
+  const teams = context.teams.filter(row => (!organizationId || row.organization_id === organizationId) && row.roles.includes(role));
+  if ((['manager','coach'].includes(role) && !teamId) || (teamId && !teams.some(row => row.id === teamId))) throw invalid();
   if ((after !== null && !validId(after)) || !Number.isInteger(limit) || limit < 1 || limit > 200) throw invalid();
   const data = await rpc(client, 'sdl_v5_authorized_roster', {
     p_role: role, p_organization: organizationId, p_team: teamId, p_after: after, p_limit: limit
@@ -74,16 +104,25 @@ export async function fetchManagedRoster(context, { role, organizationId, teamId
   if (data?.version !== 1 || data.role !== role || !Array.isArray(data.rows) || data.rows.length > limit) throw invalid();
   let previous = after;
   const rows = data.rows.map(row => {
-    if (!validId(row?.id) || row.organization_id !== organizationId ||
+    if (!validId(row?.id) || (organizationId && row.organization_id !== organizationId) ||
         (previous && row.id <= previous)) throw invalid();
     previous = row.id;
     const teamIds = requireArray(row.team_ids);
-    if (teamIds.some(id => !teams.some(team => team.id === id) || (teamId && id !== teamId)) ||
+    if (teamIds.some(id => !teams.some(team => team.id === id && team.organization_id === row.organization_id) || (teamId && id !== teamId)) ||
         (teamId && !teamIds.includes(teamId))) throw invalid();
     return { id: row.id, preferred_name: text(row.preferred_name), jersey: typeof row.jersey==='number' ? String(row.jersey) : text(row.jersey),
       position: text(row.position), throws: text(row.throws), bats: text(row.bats),
-      organization_id: organizationId, team_ids: [...new Set(teamIds)],
-      team_name: teams.filter(team => teamIds.includes(team.id)).map(team => team.name).join(', ') };
+      organization_id: row.organization_id, team_ids: [...new Set(teamIds)],
+      team_name: teams.filter(team => teamIds.includes(team.id)).map(team => team.name).join(', '),
+      ...(row.scope_actions && typeof row.scope_actions === 'object' ? {
+        scope_actions: {
+          read_private_statistics: row.scope_actions.read_private_statistics === true,
+          enter_official_statistics: row.scope_actions.enter_official_statistics === true,
+          correct_official_statistics: row.scope_actions.correct_official_statistics === true,
+          review_parent_statistics: row.scope_actions.review_parent_statistics === true,
+          issue_guardian_invitation: row.scope_actions.issue_guardian_invitation === true
+        }
+      } : {}) };
   });
   if (data.next_after !== null && (rows.length !== limit || !validId(data.next_after) ||
       data.next_after !== rows[rows.length - 1]?.id || data.next_after === after)) throw invalid();
