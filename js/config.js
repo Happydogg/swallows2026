@@ -14,7 +14,7 @@ export const PRIVATE_MEDIA_WORKER_URL = 'https://sdl-r2-staging-gate.sampson-ho.
 export const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {auth:{flowType:'pkce',detectSessionInUrl:true}});
 
 // Enable only after the versioned backend is deployed AND its security checks pass.
-export const SUBMISSION_FEATURES_ENABLED = false;
+export const SUBMISSION_FEATURES_ENABLED = true;
 
 // Keep disabled on hosted environments until SDL-004B migrations and compatible Worker are authorized.
-export const ATHLETE_V1_ENABLED = false;
+export const ATHLETE_V1_ENABLED = true;
